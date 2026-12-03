@@ -29,7 +29,11 @@ namespace AccessMind.SharpLouis;
 /// </summary>
 public sealed class BrailleTranslator {
     const int TranslationMode = (int)(TranslationModes.NoUndefined | TranslationModes.UnicodeBraille | TranslationModes.DotsInputOutput); // Common for all member functions
-    const int BackTranslationMode = 0; // The "mode" parameter is deprecated during backtranslation and must be set to 0 !!
+    // Back-translation reads its input as Unicode braille dots, as translation writes them. Without dotsIO
+    // and ucBrl LibLouis decodes the input through the table's display table instead, and a table that
+    // doesn't display Unicode braille (comp6, comp8, NABCC and others) turns every cell into a blank.
+    // noUndefined is left out so undefined cells still come back as LibLouis's escape sequences.
+    const int BackTranslationMode = (int)(TranslationModes.UnicodeBraille | TranslationModes.DotsInputOutput);
 
     /// <summary>
     /// Absolute path to the folder holding the LibLouis translation tables, resolved against the
@@ -113,7 +117,7 @@ public sealed class BrailleTranslator {
         [In, Out] IntPtr inlen,                                // int *inlen
         [Out] byte[] outbuf,                                   // widechar *outbuf
         [In, Out] IntPtr outlen,                               // int *outlen
-        [In] TypeForm[]? typeform,                             // formtype *typeform (may be NULL)
+        [In] ushort[]? typeform,                               // formtype *typeform: unsigned short, not TypeForm (int)
         [MarshalAs(UnmanagedType.LPStr)] string? spacing,      // char *spacing (may be NULL)
         int mode                                               //  int mode
  );
@@ -125,7 +129,7 @@ public sealed class BrailleTranslator {
         [In, Out] IntPtr inlen,                                // int *inlen
         [Out] byte[] outbuf,                                   // widechar *outbuf
         [In, Out] IntPtr outlen,                               // int *outlen
-        [In, Out] TypeForm[]? typeform,                        // formtype *typeform (may be NULL)
+        [In, Out] ushort[]? typeform,                          // formtype *typeform: unsigned short, not TypeForm (int)
         [MarshalAs(UnmanagedType.LPStr)] string? spacing,      // char *spacing (may be NULL)
         int mode                                               //  int mode
  );
@@ -186,7 +190,7 @@ public sealed class BrailleTranslator {
     /// <summary>
     /// Gets the version string of the underlying native LibLouis library.
     /// </summary>
-    /// <returns>The LibLouis version, for example <c>3.38.0</c>.</returns>
+    /// <returns>The LibLouis version, for example <c>3.40.0</c>.</returns>
     public static string GetVersion() {
         lock (NativeLock) {
             return Marshal.PtrToStringAnsi(lou_version()) ?? string.Empty;
@@ -343,9 +347,12 @@ public sealed class BrailleTranslator {
         Encoding encoding = nativeEncoding!;
         int charSize = nativeCharSize;
         byte[] inBuf = encoding.GetBytes(input);
-        int inputLength = input.Length;
+        // LibLouis counts widechars, not .NET chars. In a UTF-32 build a character outside the BMP is two
+        // chars but one widechar, so input.Length would make LibLouis read past the end of inBuf.
+        int inputLength = inBuf.Length / charSize;
         bool lengthKnown = OutputLengthIsKnown(nativeFunction);
         bool usesTypeForms = UsesTypeForms(nativeFunction);
+        tfeInput = ToWidecharIndexed(input, tfeInput, charSize);
 
         // Generous starting capacity (back-translation can expand contractions); grown on demand below.
         int capacity = Math.Max((inputLength * 3) + 64, 1024);
@@ -353,7 +360,7 @@ public sealed class BrailleTranslator {
 
         while (true) {
             byte[] outBuf = new byte[capacity * charSize];
-            TypeForm[] tfeBuf = CreateTypeFormBuffer(usesTypeForms ? capacity : 0, tfeInput);
+            ushort[] tfeBuf = CreateTypeFormBuffer(usesTypeForms ? capacity : 0, tfeInput);
             int inLen = inputLength;
             int outLen = capacity; // On return, LibLouis overwrites this with the widechars actually written.
             int result;
@@ -363,7 +370,7 @@ public sealed class BrailleTranslator {
                 IntPtr outPtr = new(&outLen);
                 lock (NativeLock) {
                     fixed (byte* pInBuf = inBuf, pOutBuf = outBuf)  // Prevent the GC from moving the buffers
-                    fixed (TypeForm* pTfeBuf = tfeBuf) {            // during the native call.
+                    fixed (ushort* pTfeBuf = tfeBuf) {              // during the native call.
                         result = nativeFunction switch {
                             NativeFunction.CharsToDots => lou_charToDots(tablePaths, inBuf, outBuf, inputLength, TranslationMode),
                             NativeFunction.DotsToChars => lou_dotsToChar(tablePaths, inBuf, outBuf, inputLength, BackTranslationMode),
@@ -389,12 +396,12 @@ public sealed class BrailleTranslator {
                     continue;
                 }
 
+                string output = encoding.GetString(outBuf, 0, outLen * charSize).TrimEnd(NullChars);
                 if (usesTypeForms) {
-                    tfeOutput = new TypeForm[outLen];
-                    Array.Copy(tfeBuf, tfeOutput, outLen);
+                    tfeOutput = ToStringIndexed(output, tfeBuf, outLen, charSize);
                 }
 
-                return encoding.GetString(outBuf, 0, outLen * charSize).TrimEnd(NullChars);
+                return output;
             }
 
             // charToDots / dotsToChar are 1:1 and report no length: exactly inputLength cells are
@@ -403,18 +410,61 @@ public sealed class BrailleTranslator {
         }
     }
 
-    private static TypeForm[] CreateTypeFormBuffer(int length, TypeForm[] tfeInput) {
-        // A freshly allocated TypeForm[] is all-zero, i.e. TypeForm.PlainText, the correct default.
+    /// <summary>
+    /// The native typeform buffer. LibLouis's <c>formtype</c> is an <c>unsigned short</c> while
+    /// <see cref="TypeForm"/> is an <c>int</c> enum, so the values are copied rather than the array
+    /// passed as is: LibLouis would read every 32-bit TypeForm as two typeforms.
+    /// </summary>
+    private static ushort[] CreateTypeFormBuffer(int length, TypeForm[] tfeInput) {
+        // A freshly allocated array is all-zero, i.e. TypeForm.PlainText, the correct default.
         if (length == 0) {
             return [];
         }
 
-        var buffer = new TypeForm[length];
-        if (tfeInput.Length > 0) {
-            Array.Copy(tfeInput, buffer, Math.Min(tfeInput.Length, length));
+        var buffer = new ushort[length];
+        for (int i = 0; i < Math.Min(tfeInput.Length, length); i++) {
+            buffer[i] = (ushort)tfeInput[i];
         }
 
         return buffer;
+    }
+
+    /// <summary>
+    /// Converts typeforms indexed like the .NET string (one per UTF-16 char, as the public API takes them)
+    /// to one per LibLouis widechar. The two differ only in a UTF-32 build, where a surrogate pair is one
+    /// widechar; that widechar takes the typeform given for the pair's first char.
+    /// </summary>
+    private static TypeForm[] ToWidecharIndexed(string text, TypeForm[] typeForms, int charSize) {
+        if (charSize != 4 || typeForms.Length == 0) {
+            return typeForms;
+        }
+
+        var result = new List<TypeForm>(typeForms.Length);
+        for (int i = 0; i < text.Length && i < typeForms.Length; i += char.IsSurrogatePair(text, i) ? 2 : 1) {
+            result.Add(typeForms[i]);
+        }
+
+        return [.. result];
+    }
+
+    /// <summary>
+    /// Converts the typeforms LibLouis wrote, one per output widechar, to one per char of
+    /// <paramref name="text"/>, so the result is indexed like the string the caller receives. In a UTF-32
+    /// build both chars of a surrogate pair take the typeform of their widechar.
+    /// </summary>
+    private static TypeForm[] ToStringIndexed(string text, ushort[] perWidechar, int widecharCount, int charSize) {
+        var result = new TypeForm[text.Length];
+        int widechar = 0;
+        for (int i = 0; i < text.Length; widechar++) {
+            TypeForm typeForm = widechar < widecharCount ? (TypeForm)perWidechar[widechar] : TypeForm.PlainText;
+            bool pair = charSize == 4 && char.IsSurrogatePair(text, i);
+            result[i++] = typeForm;
+            if (pair) {
+                result[i++] = typeForm;
+            }
+        }
+
+        return result;
     }
 
     private static bool OutputLengthIsKnown(NativeFunction nativeFunction) => nativeFunction switch {

@@ -9,7 +9,7 @@
 
 ## Features
 
-* **Batteries included.** The native LibLouis 3.39.0 library and all 478 translation tables ship inside the package and are copied to your output directory — no separate download, no native build step, no `PATH` juggling.
+* **Batteries included.** The native LibLouis 3.40.0 library and all 486 translation tables ship inside the package and are copied to your output directory — no separate download, no native build step, no `PATH` juggling.
 * **Translation both ways, with emphasis.** Print to Unicode Braille and back, optionally carrying per-character typeforms (bold, italic, underline and friends) in either direction.
 * **A searchable table catalog.** Every table's metadata is parsed from a bundled `tables.json` into a `TranslationTable` record, and `TableCollection` offers a non-destructive fluent API to filter it by language, region, Braille type, grade or contraction level — enough to build a table picker without hard-coding a single file name.
 * **Correct language matching.** LibLouis declares table languages and regions as [RFC 4647 extended language ranges](https://datatracker.ietf.org/doc/html/rfc4647#section-3.3.2) (`*-IL`, `akk-Latn`, `*-fonipa`), and SharpLouis matches them the way LibLouis itself does rather than by string comparison.
@@ -65,7 +65,7 @@ SharpLouis has been shipping since 2024 and its API is stable — see the [chang
 
 * For now, only Windows is supported as we provide LibLouis DLL and tables inside the package. The managed assembly targets plain `net10.0`, so a cross-platform project can reference it without a hard platform block, but any call into it will fail at runtime off Windows x64 (the compiler will also warn via `[SupportedOSPlatform("windows")]`);
 * Currently only 64-bit systems are supported (platform is restricted to x64 in the project file);
-* The bundled LibLouis native library is version 3.39.0. You can confirm the exact version at runtime with `BrailleTranslator.GetVersion()`;
+* The bundled LibLouis native library is version 3.40.0. You can confirm the exact version at runtime with `BrailleTranslator.GetVersion()`;
 * The DLL is built with UTF-32 support (see LibLouis documentation if you don’t know what we are talking about);
 * Translation tables are both bundled with the package and listed in a JSON file for displaying and filtering (see the section about translate table collection below). The utility that processes tables is called [LLJT](https://github.com/accessmind/liblouis-jsonify-tables) and is also open-source.
 * Translation mode is fixed to `TranslationModes.NoUndefined | TranslationModes.UnicodeBraille | TranslationModes.DotsInputOutput`, i.e., currently SharpLouis works only with Unicode Braille internally and no output for undefined characters is provided.
@@ -83,7 +83,7 @@ The main `BrailleTranslator` class exposes several public methods, most of which
 * `string BackTranslateString(string braille)` — Translates a Braille representation back to text according to the translation table selected on translator instantiation. Note! Not every table is capable of back-translating from Braille to text, see below on translation tables filtering.
 * `(string Text, TypeForm[] TypeForms) BackTranslateStringWithTypeForms(string braille)` — Same but also reports the per-character emphasis LibLouis inferred.
 * `static void ClearTableCache()` — Releases LibLouis's **process-global** cache of compiled tables (the native `lou_free`). This affects every translator in the process, not a single instance, and is normally unnecessary — the cache is cheap to keep and repopulates automatically on the next translation. Call it only to reclaim that memory or to force tables to be recompiled after their files change on disk.
-* `static string GetVersion()` — Returns the version string of the underlying native LibLouis library, for example `3.39.0`.
+* `static string GetVersion()` — Returns the version string of the underlying native LibLouis library, for example `3.40.0`.
 
 ## Translation Tables
 

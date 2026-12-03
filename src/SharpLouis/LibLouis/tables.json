@@ -1680,6 +1680,69 @@
     "UnicodeRange": null
   },
   {
+    "FileName": "es-chem-8dots.utb",
+    "DisplayName": "Spanish 8-dot chemical braille",
+    "IndexName": "Spanish, chemistry, 8-dot",
+    "Languages": [
+      "zxx"
+    ],
+    "Region": "es",
+    "TableTypes": [
+      "chemistry"
+    ],
+    "ContractionType": null,
+    "Grade": null,
+    "DotsMode": 8,
+    "Direction": "forward",
+    "System": "cbe-b14-2",
+    "Variant": null,
+    "Version": null,
+    "Locale": null,
+    "UnicodeRange": "ucs4"
+  },
+  {
+    "FileName": "es-chess.utb",
+    "DisplayName": "Spanish chess braille",
+    "IndexName": "Spanish, chess",
+    "Languages": [
+      "zxx"
+    ],
+    "Region": "es",
+    "TableTypes": [
+      "chess"
+    ],
+    "ContractionType": null,
+    "Grade": null,
+    "DotsMode": 6,
+    "Direction": "forward",
+    "System": "cbe-b8",
+    "Variant": null,
+    "Version": null,
+    "Locale": null,
+    "UnicodeRange": null
+  },
+  {
+    "FileName": "es-g1.ctb",
+    "DisplayName": "Spanish uncontracted braille",
+    "IndexName": "Spanish, uncontracted",
+    "Languages": [
+      "es"
+    ],
+    "Region": null,
+    "TableTypes": [
+      "literary"
+    ],
+    "ContractionType": "no",
+    "Grade": "1",
+    "DotsMode": 0,
+    "Direction": null,
+    "System": null,
+    "Variant": null,
+    "Version": null,
+    "Locale": null,
+    "UnicodeRange": null
+  },
+  {
     "FileName": "es-g2.ctb",
     "DisplayName": "Spanish contracted braille",
     "IndexName": "Spanish, contracted",
@@ -1701,25 +1764,25 @@
     "UnicodeRange": null
   },
   {
-    "FileName": "es.tbl",
-    "DisplayName": "Spanish uncontracted braille",
-    "IndexName": "Spanish, uncontracted",
+    "FileName": "es-math-8dots.utb",
+    "DisplayName": "Spanish 8-dot mathematical braille",
+    "IndexName": "Spanish, mathematics, 8-dot",
     "Languages": [
       "es"
     ],
     "Region": null,
     "TableTypes": [
-      "literary"
+      "math"
     ],
-    "ContractionType": "no",
-    "Grade": "1",
-    "DotsMode": 0,
-    "Direction": null,
-    "System": null,
+    "ContractionType": null,
+    "Grade": null,
+    "DotsMode": 8,
+    "Direction": "forward",
+    "System": "cbe-b14-1",
     "Variant": null,
     "Version": null,
     "Locale": null,
-    "UnicodeRange": null
+    "UnicodeRange": "ucs4"
   },
   {
     "FileName": "et-6dot.utb",
@@ -1757,6 +1820,27 @@
     "Grade": null,
     "DotsMode": 8,
     "Direction": "both",
+    "System": null,
+    "Variant": null,
+    "Version": null,
+    "Locale": null,
+    "UnicodeRange": null
+  },
+  {
+    "FileName": "eu.tbl",
+    "DisplayName": "Basque braille",
+    "IndexName": "Basque",
+    "Languages": [
+      "eu"
+    ],
+    "Region": null,
+    "TableTypes": [
+      "literary"
+    ],
+    "ContractionType": "no",
+    "Grade": "1",
+    "DotsMode": 0,
+    "Direction": null,
     "System": null,
     "Variant": null,
     "Version": null,
@@ -2012,6 +2096,27 @@
     "Grade": "1",
     "DotsMode": 0,
     "Direction": "both",
+    "System": null,
+    "Variant": null,
+    "Version": null,
+    "Locale": null,
+    "UnicodeRange": null
+  },
+  {
+    "FileName": "gl.tbl",
+    "DisplayName": "Galician braille",
+    "IndexName": "Galician",
+    "Languages": [
+      "gl"
+    ],
+    "Region": null,
+    "TableTypes": [
+      "literary"
+    ],
+    "ContractionType": "no",
+    "Grade": "1",
+    "DotsMode": 0,
+    "Direction": null,
     "System": null,
     "Variant": null,
     "Version": null,
@@ -2809,6 +2914,28 @@
     "Grade": null,
     "DotsMode": 0,
     "Direction": null,
+    "System": null,
+    "Variant": null,
+    "Version": null,
+    "Locale": null,
+    "UnicodeRange": null
+  },
+  {
+    "FileName": "ky-g1.utb",
+    "DisplayName": "Kyrgyz braille",
+    "IndexName": "Kyrgyz",
+    "Languages": [
+      "ky-Cyrl",
+      "ky"
+    ],
+    "Region": null,
+    "TableTypes": [
+      "literary"
+    ],
+    "ContractionType": "no",
+    "Grade": "1",
+    "DotsMode": 0,
+    "Direction": "both",
     "System": null,
     "Variant": null,
     "Version": null,
@@ -4943,6 +5070,27 @@
     "UnicodeRange": null
   },
   {
+    "FileName": "uk-eu.utb",
+    "DisplayName": "Ukrainian braille with indication of capitals and without indication of foreign letters",
+    "IndexName": "Ukrainian, with capitals, without foreign letter indicators",
+    "Languages": [
+      "uk"
+    ],
+    "Region": null,
+    "TableTypes": [
+      "literary"
+    ],
+    "ContractionType": "no",
+    "Grade": null,
+    "DotsMode": 6,
+    "Direction": "both",
+    "System": null,
+    "Variant": "multi-language",
+    "Version": null,
+    "Locale": null,
+    "UnicodeRange": null
+  },
+  {
     "FileName": "uk.utb",
     "DisplayName": "Ukrainian braille",
     "IndexName": "Ukrainian",
@@ -4953,9 +5101,9 @@
     "TableTypes": [
       "literary"
     ],
-    "ContractionType": null,
+    "ContractionType": "no",
     "Grade": null,
-    "DotsMode": 0,
+    "DotsMode": 6,
     "Direction": "both",
     "System": null,
     "Variant": null,

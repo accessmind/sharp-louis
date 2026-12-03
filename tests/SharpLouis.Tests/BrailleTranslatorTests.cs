@@ -23,20 +23,21 @@ public class BrailleTranslatorTests {
     public void GetVersion_ReturnsVersionString() {
         var version = BrailleTranslator.GetVersion();
         version.Should().NotBeNullOrWhiteSpace();
-        Version.TryParse(version, out _).Should().BeTrue("liblouis reports a dotted version like 3.39.0, got '{0}'", version);
+        Version.TryParse(version, out _).Should().BeTrue("liblouis reports a dotted version like 3.40.0, got '{0}'", version);
     }
 
     [Fact]
     public void GetVersion_MatchesTheBundledLibLouis() {
         // Guards against shipping a refreshed set of tables next to a stale native DLL. Bump this
         // alongside the DLL, the tables, and the version stated in README.md.
-        BrailleTranslator.GetVersion().Should().StartWith("3.39.");
+        BrailleTranslator.GetVersion().Should().StartWith("3.40.");
     }
 
     [Theory]
-    [InlineData("en-nz-g1.utb")]   // new in liblouis 3.39
-    [InlineData("en-nz-g2.ctb")]   // new in liblouis 3.39
-    [InlineData("ht-g1.utb")]      // new in liblouis 3.39: Haitian Creole
+    [InlineData("ky-g1.utb")]      // new in liblouis 3.40: Kyrgyz
+    [InlineData("uk-eu.utb")]      // new in liblouis 3.40: Ukrainian with European letters
+    [InlineData("es-g1.ctb")]      // absorbed es.tbl in liblouis 3.40
+    [InlineData("es-math-8dots.utb")] // new in liblouis 3.40, needs the 32-bit Unicode build
     [InlineData("he-IL.utb")]      // the multi-language table the 3.0 metadata rework was built for
     [InlineData("nl-NL-g0.utb")]   // generated from an m4 template, so easy to lose on an upgrade
     public void Create_CompilesTheTablesAddedOrAtRiskInThisRelease(string tableName) {
@@ -103,6 +104,20 @@ public class BrailleTranslatorTests {
         translator.BackTranslateString(braille).Should().Be(text);
     }
 
+    [Theory]
+    [InlineData("en-us-comp6.ctb")]   // computer braille: no Unicode braille display rules of its own
+    [InlineData("en-nabcc.utb")]
+    [InlineData("ru-comp6.utb")]
+    [InlineData("cy-cy-g1.utb")]
+    public void BackTranslateString_ReadsUnicodeBrailleWhateverTheTableDisplays(string tableName) {
+        // Back-translation must read its Unicode braille input as dots (dotsIO | ucBrl), as translation
+        // writes it. Without those modes LibLouis decodes the input through the table's display table,
+        // and tables that don't display Unicode braille back-translate every cell to a blank.
+        var translator = BrailleTranslator.Create(tableName);
+        var braille = translator.TranslateString("hello");
+        translator.BackTranslateString(braille).Should().Be("hello");
+    }
+
     [Fact]
     public void TranslateString_EmptyInput_ReturnsEmpty() {
         BrailleTranslator.Create(EnglishUncontracted).TranslateString(string.Empty).Should().BeEmpty();
@@ -136,12 +151,45 @@ public class BrailleTranslatorTests {
     }
 
     [Fact]
+    public void TranslateStringWithTypeForms_ThenBackTranslate_RecoversTheEmphasisOfEveryCharacter() {
+        // LibLouis's formtype is 16-bit and TypeForm is a 32-bit enum. Passed as is, LibLouis reads every
+        // other character as plain, and the typeforms it writes back come out paired up.
+        var translator = BrailleTranslator.Create(EnglishUncontracted);
+        var braille = translator.TranslateStringWithTypeForms("world", [TypeForm.Bold, TypeForm.Bold, TypeForm.Bold, TypeForm.Bold, TypeForm.Bold]);
+        braille.Should().Be("⠘⠂⠺⠕⠗⠇⠙", "a whole bold word takes the UEB bold word indicator once");
+
+        var (text, typeForms) = translator.BackTranslateStringWithTypeForms(braille);
+        text.Should().Be("world");
+        typeForms.Should().Equal(TypeForm.Bold, TypeForm.Bold, TypeForm.Bold, TypeForm.Bold, TypeForm.Bold);
+    }
+
+    [Fact]
+    public void TranslateStringWithTypeForms_AfterACharacterOutsideTheBmp_KeepsTheEmphasisAligned() {
+        // The emoji is two UTF-16 chars but one UTF-32 widechar, so "world" starts at string index 3 and
+        // at widechar index 2. Typeforms are indexed like the .NET string; a wrapper that hands them to
+        // LibLouis unconverted shifts the emphasis by one character.
+        var translator = BrailleTranslator.Create(EnglishUncontracted);
+        var bold = TypeForm.Bold;
+        var plain = TypeForm.PlainText;
+        var withEmoji = translator.TranslateStringWithTypeForms("😀 world", [plain, plain, plain, bold, bold, bold, bold, bold]);
+        var alone = translator.TranslateStringWithTypeForms("world", [bold, bold, bold, bold, bold]);
+        withEmoji.Should().EndWith(alone);
+    }
+
+    [Fact]
+    public void CharsToDots_WithACharacterOutsideTheBmp_GivesOneCellPerCharacter() {
+        var translator = BrailleTranslator.Create(EnglishUncontracted);
+        var dots = translator.CharsToDots("a😀b");
+        dots.EnumerateRunes().Count().Should().Be(3, "one cell per input character, got '{0}'", dots);
+    }
+
+    [Fact]
     public void BackTranslateStringWithTypeForms_ReturnsTextAndTypeForms() {
         var translator = BrailleTranslator.Create(EnglishUncontracted);
         var braille = translator.TranslateString("hello");
         var (text, typeForms) = translator.BackTranslateStringWithTypeForms(braille);
         text.Should().Be("hello");
-        typeForms.Should().NotBeNull();
+        typeForms.Should().HaveCount(text.Length, "typeforms are indexed like the returned text");
     }
 
     [Fact]

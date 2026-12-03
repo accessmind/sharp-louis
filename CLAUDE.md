@@ -61,7 +61,7 @@ dotnet format --verify-no-changes
   - `LibLouis/` - Native assets
     - `liblouis.dll` - Windows x64 native library
     - `tables.json` - Metadata for all translation tables
-    - `tables/` - 400+ Braille translation table files (currently 478, from LibLouis 3.39.0)
+    - `tables/` - 400+ Braille translation table files (currently 486, from LibLouis 3.40.0)
 - `tests/SharpLouis.Tests/` - xUnit test project (`net10.0-windows`)
   - `BrailleTranslatorTests.cs` - End-to-end translation tests against the real native `liblouis.dll`
   - `TableCollectionTests.cs` - `tables.json` parsing and fluent filtering
@@ -171,7 +171,7 @@ is a record of what shipped, not a chance to stop it.
 - Table files have extensions: `.ctb`, `.utb`, `.cti`, `.uti`, `.dis`, `.dic`, `.tbl`
 - The bundled LibLouis version and the table count are written out in **three** places that must move
   together on an upgrade: this file (Project Structure), the README's **Features** section, and the
-  README's **Limitations and Particularities** section. Currently 3.39.0 / 478 tables
+  README's **Limitations and Particularities** section. Currently 3.40.0 / 486 tables
 
 ## Current Limitations
 

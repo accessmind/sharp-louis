@@ -64,9 +64,9 @@ dotnet format --verify-no-changes
   - `build/AccessMind.SharpLouis.targets` - MSBuild targets for NuGet package consumers
   - `LibLouis/` - Native assets
     - `liblouis.dll` - Windows x64 native library
-    - `louis_capi.dll` - louis-capi (the C API of louis-rs), Windows x64, built from a louis-capi release
-      tag with `RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked` so it needs no
-      Visual C++ runtime. Currently louis-capi 0.1.0 / louis-rs 0.4.1
+    - `louis_capi.dll` - louis-capi (the C API of louis-rs), Windows x64, built from `native/louis-capi`
+      with a static C runtime so it needs no Visual C++ runtime. Committed from the "Native" workflow's
+      artifact. Currently louis-capi 0.1.0 / louis-rs 0.4.1
     - `tables.json` - Metadata for all translation tables
     - `tables/` - 400+ Braille translation table files (currently 486, from LibLouis 3.40.0)
 - `tests/SharpLouis.Tests/` - xUnit test project (`net10.0-windows`)
@@ -79,9 +79,14 @@ dotnet format --verify-no-changes
   - `NativeCollection.cs` - The xUnit collection that serializes every native-touching test class
   - The `.csproj` copies `liblouis.dll` and `louis_capi.dll` (to output root) and `LibLouis/` tables into the test
     output so the translator resolves them exactly as a real consumer would
-- `samples/SharpLouis.Sample/` - Runnable console demo (pick a table, direction and input string),
-  linked from the README's Quick Start. It is part of the solution, so a breaking API change breaks
-  the build here too — keep it compiling
+- `samples/SharpLouis.Sample/` - Runnable console demo (pick a table, direction, engine and input
+  string), linked from the README's Quick Start. It is part of the solution, so a breaking API change
+  breaks the build here too — keep it compiling
+- `tools/SharpLouis.EngineParity/` - Maintenance tool comparing LibLouis and louis-rs over every bundled
+  table; its figures are quoted in the README. Part of the solution, not shipped
+- `native/louis-capi/` - The recipe for `louis_capi.dll`: a Cargo crate re-exporting louis-capi from
+  crates.io, which Dependabot watches. `Get-LouisRsVersion.ps1` prints the louis-rs version a DLL
+  reports, or the one `Cargo.lock` resolves
 
 ## Key Architecture Points
 
@@ -122,6 +127,14 @@ developer builds stay lenient. Do **not** remove this scoping to make local buil
 locally before pushing. The README's build-status badge is wired to this file **by name**
 (`actions/workflows/dotnet.yml/badge.svg?branch=master`) — renaming the workflow file or the default
 branch silently breaks the badge, so update the README in the same commit if you ever do.
+
+Two more workflows serve the native engines (see Upgrading the native engines):
+- `.github/workflows/native.yml` ("Native") runs on pull requests touching `native/**` or the
+  committed `louis_capi.dll`, and on demand: builds the DLL, uploads it as the `louis_capi-dll`
+  artifact, runs the parity check (figures in the run summary) and the tests with it, and fails while
+  the committed DLL is not the louis-rs version `Cargo.lock` resolves.
+- `.github/workflows/liblouis-watch.yml` ("LibLouis watch") runs weekly and on demand, and opens an
+  `Upgrade to LibLouis X.Y.Z` issue for a LibLouis release the README does not name yet.
 
 ### Release Process
 Cutting a release is deliberate but fully automatic once started: push a `v*` git tag (GitVersion
@@ -191,6 +204,111 @@ is a record of what shipped, not a chance to stop it.
   sections, and the `GetVersion_ReportsTheBundledLouisRs` test. The louis-rs section also quotes parity
   figures (identical tables forward and backward) that must be remeasured on any upgrade of either engine.
   Currently louis-rs 0.4.1 / louis-capi 0.1.0
+
+## Upgrading the native engines
+
+Step-by-step instructions for Claude, written to be followed in a later session. The user is blind
+and uses JAWS: report in plain prose, put any command they must run on the clipboard (see the global
+CLAUDE.md), and never present results as tables. Work on a branch from an up-to-date master, open a
+pull request, and release only when asked (see Release Process). Neither upgrade alone is a major
+version: a table LibLouis removes is a **Removed** changelog entry (precedent: `es.tbl` in 3.1.0).
+
+How an upgrade arrives:
+- **LibLouis**: the "LibLouis watch" workflow opens an issue titled `Upgrade to LibLouis X.Y.Z`.
+- **louis-rs / louis-capi**: Dependabot opens a pull request bumping `native/louis-capi` (group
+  `louis-rs`), and the "Native" workflow fails on it until the rebuilt DLL is committed.
+
+### LibLouis
+
+1. Read the release notes (`gh release view vX.Y.Z -R liblouis/liblouis`) and, in the user's clone
+   `../liblouis` (remote `main` is upstream liblouis/liblouis, `origin` is the accessmind fork; run
+   `git -C ../liblouis fetch main --tags`), the public API diff:
+   `git -C ../liblouis diff vOLD vNEW -- liblouis/liblouis.h.in`. SharpLouis calls `lou_charSize`,
+   `lou_version`, `lou_getTable`, `lou_charToDots`, `lou_dotsToChar`, `lou_free`, `lou_translateString`
+   and `lou_backTranslateString`; check their signatures, the typeform buffer rules and the modes.
+   Then the table changes: `git -C ../liblouis diff --name-status vOLD vNEW -- tables/`.
+2. Build `liblouis.dll` from a worktree so the user's checkout stays untouched:
+   `git -C ../liblouis worktree add --detach <scratchpad>/ll vNEW`. Check that
+   `windows/include/config.h` sets a bare `PACKAGE_VERSION "X.Y.Z"`. In `windows/`, from an x64 Visual
+   Studio developer environment (`call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"`,
+   then `set "PATH=C:\Program Files\LLVM\bin;%PATH%"`, since the makefile's compiler is `clang-cl`),
+   run `nmake /f Makefile.nmake ARCH=x64 UCS=4`. Put those lines in a `.cmd` file in the scratchpad
+   and run it with `cmd //c` from Bash. Confirm `liblouis/liblouis.h` says
+   `typedef unsigned int widechar;`, copy `windows/liblouis.dll` to `src/SharpLouis/LibLouis/`, and
+   remove the worktree afterwards.
+3. Tables: clean-replace `src/SharpLouis/LibLouis/tables/` with every file of the release's `tables/`
+   with one of the seven table extensions (`.ctb .utb .cti .uti .dis .dic .tbl`), deleting with
+   `find <dir> -maxdepth 1 -type f -exec rm -f {} +` (a PowerShell wildcard delete is blocked). Save
+   `nl-chardefs.uti` and `nl-NL-g0.utb` first and put them back: they are generated by `m4` and absent
+   from a checkout. That is only valid while `git -C ../liblouis log vOLD..vNEW -- tables/nl-*.in` is
+   empty; otherwise they must be regenerated with `m4 -G` from the `.in` files.
+4. `tables.json`: `dotnet build ../liblouis-jsonify-tables/src/lljt.sln -c Release`, then
+   `../liblouis-jsonify-tables/src/Bin/Release/lljt.exe src/SharpLouis/LibLouis/tables src/SharpLouis/LibLouis/tables.json`.
+   Compare the serialized `FileName` lists before and after.
+5. Bump the pins and the documentation: `GetVersion_MatchesTheBundledLibLouis`, the new tables in
+   `Create_CompilesTheTablesAddedOrAtRiskInThisRelease`, the `GetVersion` example in
+   `BrailleTranslator.cs`, the README's **Features** and **Limitations and Particularities**, and this
+   file (Project Structure and Translation Tables). The watch workflow reads the bundled version from
+   the README's "The native LibLouis X.Y.Z library" phrase, so keep that wording.
+6. `dotnet test`. If `ListLanguages_NamesEveryBundledLanguage` fails, a new language code needs an
+   entry in `TableCollection.KnownLanguageNames`.
+7. Run the engine parity check (below) and update the figures in the README's **The louis-rs engine**
+   section, including the list of tables louis-rs cannot load.
+8. Add a changelog section, and mention any table removed upstream under **Removed**.
+
+### louis-rs and louis-capi
+
+`native/louis-capi` is the recipe for `louis_capi.dll`: a crate whose only code is
+`pub use louis_capi::*;`, built as a cdylib with a static C runtime. Its `Cargo.toml` pins louis-capi
+exactly and lists louis-rs only so Dependabot reports louis-rs releases.
+
+1. Check out the Dependabot pull request (`gh pr checkout <number>`) and read what changed: the
+   louis-capi and louis-rs release notes, and the C header between the two louis-capi tags. The user
+   keeps clones at `C:/repos/louis-capi` and `C:/repos/louis-rs`; do not modify them, use worktrees or
+   `git show`. SharpLouis calls `louis_translator_new`, `louis_translator_free`, `louis_translate`,
+   `louis_result_output`, `louis_result_free`, `louis_last_error` and `louis_version` (in
+   `LouisRsEngine.cs`); a change to any of them, or to the modes and status codes, means updating it.
+2. If `Cargo.lock` now holds two louis-rs versions (`cargo tree -d` in `native/louis-capi`), louis-rs
+   released a version louis-capi does not accept yet: do not merge, tell the user, and wait for a
+   louis-capi release.
+3. Commit the DLL the "Native" workflow built on that pull request:
+   `gh run download <run id> -n louis_capi-dll -D src/SharpLouis/LibLouis` (the run is the latest
+   "Native" run of the branch). Check it with
+   `pwsh -NoProfile -File native/louis-capi/Get-LouisRsVersion.ps1 -Dll src/SharpLouis/LibLouis/louis_capi.dll`,
+   which must print the version `-Lock native/louis-capi/Cargo.lock` prints. Building locally works
+   too (`RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked` in
+   `native/louis-capi`), but prefer the CI build: it is the one the workflow verified.
+4. Bump `GetVersion_ReportsTheBundledLouisRs`, the louis-rs and louis-capi versions in the README's
+   **Features**, **Limitations and Particularities** and **The louis-rs engine** sections and in this
+   file (Project Structure and Translation Tables), and the parity figures, which the "Native"
+   workflow writes to its run summary.
+5. If the release adds something SharpLouis turns down on louis-rs (emphasis, once
+   liblouis/louis-capi#2 lands; `lou_charToDots`/`lou_dotsToChar`), implement it in
+   `LouisRsEngine.cs`, drop the `NotSupportedException` and its README bullet, and test it against
+   LibLouis like the existing `LouisRsEngineTests`.
+6. Add a changelog section and push to the pull request's branch; the "Native" check turns green once
+   the committed DLL matches `Cargo.lock`.
+
+### Engine parity check
+
+`dotnet run --project tools/SharpLouis.EngineParity -c Release` runs every table in `tables.json`
+through both engines with the same sample text and prints how many agree, forward and backward, and
+which tables louis-rs cannot load; every difference goes to `parity-diffs.txt` (`--diffs <file>`).
+Run it from the scratchpad so the diff file lands there. "Identical" is agreement, not correctness:
+louis-rs is sometimes the engine that is right.
+
+### Upstream threads that change what to do
+
+- liblouis/louis-capi#1 (Windows DLLs in releases): if it ships, the DLL could be downloaded instead
+  of built, but keep the static C runtime requirement in mind.
+- liblouis/louis-capi#2 (emphasis) and #3 (what positions count): see step 5 above.
+- liblouis/liblouis#2246 (table paths outside the ANSI code page): once released, the 8.3 short-path
+  workaround in `BrailleTranslator.ResolveTableSearchPath` can go.
+- liblouis/liblouis PRs #2190, #2196 and #2197: once released, `ht-g1.utb`, `it-it-comp6.utb` and
+  `th-g2.ctb` should load in louis-rs.
+- The last LibLouis release is planned for November 2027. Making louis-rs the default engine and
+  dropping `[Experimental]` is the 4.0.0 decision; raise it with the user rather than doing it in an
+  upgrade.
 
 ## Current Limitations
 

@@ -288,6 +288,8 @@ And alongside it:
 
 * `tests/SharpLouis.Tests/` — the xUnit suite, run against the real native library.
 * `samples/SharpLouis.Sample/` — a runnable console demo.
+* `tools/SharpLouis.EngineParity/` — a maintenance tool that compares LibLouis and louis-rs over every bundled table.
+* `native/louis-capi/` — the Cargo recipe that `louis_capi.dll` is built from, watched by Dependabot.
 
 ## Contributing
 

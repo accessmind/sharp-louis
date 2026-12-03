@@ -29,7 +29,11 @@ namespace AccessMind.SharpLouis;
 /// </summary>
 public sealed class BrailleTranslator {
     const int TranslationMode = (int)(TranslationModes.NoUndefined | TranslationModes.UnicodeBraille | TranslationModes.DotsInputOutput); // Common for all member functions
-    const int BackTranslationMode = 0; // The "mode" parameter is deprecated during backtranslation and must be set to 0 !!
+    // Back-translation reads its input as Unicode braille dots, as translation writes them. Without dotsIO
+    // and ucBrl LibLouis decodes the input through the table's display table instead, and a table that
+    // doesn't display Unicode braille (comp6, comp8, NABCC and others) turns every cell into a blank.
+    // noUndefined is left out so undefined cells still come back as LibLouis's escape sequences.
+    const int BackTranslationMode = (int)(TranslationModes.UnicodeBraille | TranslationModes.DotsInputOutput);
 
     /// <summary>
     /// Absolute path to the folder holding the LibLouis translation tables, resolved against the

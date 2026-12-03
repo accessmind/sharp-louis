@@ -7,8 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.1.0] — Unreleased
 
-Upgrades the bundled LibLouis to 3.40.0 and fixes emphasis, which never reached LibLouis correctly.
-The public API is unchanged.
+Upgrades the bundled LibLouis to 3.40.0 and fixes three long-standing bugs in how SharpLouis calls it:
+emphasis, back-translation with many tables, and characters outside the Basic Multilingual Plane. The
+public API is unchanged.
 
 ### Added ✨
 
@@ -35,6 +36,12 @@ The public API is unchanged.
   scattered symbol indicators instead of one word or passage indicator, and the typeforms reported by
   back-translation were paired up. Both methods now give LibLouis 16-bit typeforms. `TypeForm` itself
   is unchanged.
+- `BackTranslateString` and `BackTranslateStringWithTypeForms` returned only blanks for 28 bundled
+  tables, among them every comp6 and comp8 computer braille table, NABCC, Welsh grade 1, Macedonian,
+  Bulgarian, Georgian, IPA and the cuneiform tables. Back-translation passed LibLouis no mode, so
+  LibLouis decoded the Unicode braille input through the table's display table, which only some
+  tables define for Unicode braille. It now reads the input as Unicode braille dots, as translation
+  writes them.
 - Text containing a character outside the Basic Multilingual Plane, such as an emoji, made LibLouis
   read past the end of the input: the input length was counted in UTF-16 chars, but the UTF-32 build
   of LibLouis counts one widechar for each such character. `CharsToDots`, for example, returned an

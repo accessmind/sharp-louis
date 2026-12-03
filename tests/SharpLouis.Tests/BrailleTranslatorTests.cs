@@ -104,6 +104,20 @@ public class BrailleTranslatorTests {
         translator.BackTranslateString(braille).Should().Be(text);
     }
 
+    [Theory]
+    [InlineData("en-us-comp6.ctb")]   // computer braille: no Unicode braille display rules of its own
+    [InlineData("en-nabcc.utb")]
+    [InlineData("ru-comp6.utb")]
+    [InlineData("cy-cy-g1.utb")]
+    public void BackTranslateString_ReadsUnicodeBrailleWhateverTheTableDisplays(string tableName) {
+        // Back-translation must read its Unicode braille input as dots (dotsIO | ucBrl), as translation
+        // writes it. Without those modes LibLouis decodes the input through the table's display table,
+        // and tables that don't display Unicode braille back-translate every cell to a blank.
+        var translator = BrailleTranslator.Create(tableName);
+        var braille = translator.TranslateString("hello");
+        translator.BackTranslateString(braille).Should().Be("hello");
+    }
+
     [Fact]
     public void TranslateString_EmptyInput_ReturnsEmpty() {
         BrailleTranslator.Create(EnglishUncontracted).TranslateString(string.Empty).Should().BeEmpty();

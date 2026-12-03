@@ -6,12 +6,14 @@
     a single-file exe). Keeping them as loose, user-replaceable files also satisfies the LGPL
     obligation that the LibLouis tables remain modifiable/replaceable by the end user.
 
-    The native liblouis.dll is NOT handled here — it ships as a normal runtimes/win-x64/native NuGet
-    asset and is placed next to the consumer's exe by the SDK / resolved via deps.json, exactly like
-    any other native dependency. BrailleTranslator.cs P/Invokes it by bare name ("liblouis").
+    The native liblouis.dll and louis_capi.dll are NOT handled here — they ship as normal
+    runtimes/win-x64/native NuGet assets and are placed next to the consumer's exe by the SDK / resolved
+    via deps.json, exactly like any other native dependency. SharpLouis P/Invokes them by bare name
+    ("liblouis", "louis_capi").
 
     Expected output structure:
       $(OutDir)/liblouis.dll            (from runtimes/win-x64/native, handled by the SDK)
+      $(OutDir)/louis_capi.dll          (likewise; the experimental louis-rs engine)
       $(OutDir)/LibLouis/tables.json
       $(OutDir)/LibLouis/tables/*.ctb, *.utb, etc.
   -->

@@ -9,8 +9,9 @@ using Xunit;
 namespace AccessMind.SharpLouis.Tests;
 
 // End-to-end tests that load the real native liblouis.dll and translate against bundled tables.
-// All native-touching tests live in this single class so xUnit runs them serially: ClearTableCache
+// Native-touching tests run serially, through the shared "Native" collection: ClearTableCache
 // calls lou_free(), which resets liblouis's process-global table cache.
+[Collection(NativeCollection.Name)]
 public class BrailleTranslatorTests {
     private const string EnglishUncontracted = "en-ueb-g1.ctb";
     private const string GermanPartial = "de-g1.ctb";

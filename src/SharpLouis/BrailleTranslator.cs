@@ -17,15 +17,16 @@ namespace AccessMind.SharpLouis;
 /// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 /// See the License for the specific language governing permissions and limitations under the License.
 ///
-/// The main Braille translator. Use <see cref="Create"/> (or <see cref="TryCreate"/>) to obtain an
-/// instance bound to one or more translation tables.
+/// The main Braille translator. Use <see cref="Create(string)"/> (or <see cref="TryCreate(string, out BrailleTranslator?)"/>)
+/// to obtain an instance bound to one or more translation tables, translated by LibLouis or, with the
+/// overloads that take a <see cref="BrailleEngine"/>, by louis-rs.
 ///
-/// A translator is a cheap, name-scoped handle: it owns no unmanaged resource of its own, so there is
-/// nothing to dispose. LibLouis keeps a single process-global cache of compiled tables (keyed by the
-/// table-list string), so translators for different tables coexist and never interfere. All native
-/// calls are serialized internally, so a translator is safe to share across threads. That global cache
-/// normally lives for the lifetime of the process — call <see cref="ClearTableCache"/> only to reclaim
-/// its memory or to force tables to be recompiled from disk.
+/// A translator is a cheap, name-scoped handle with nothing to dispose. Both engines keep a process-global
+/// cache of compiled tables (keyed by the table list), so translators for different tables coexist and
+/// never interfere. LibLouis calls are serialized internally; louis-rs translators are immutable and need
+/// no lock. Either way a translator is safe to share across threads. The caches normally live for the
+/// lifetime of the process — call <see cref="ClearTableCache"/> only to reclaim their memory or to force
+/// tables to be recompiled from disk.
 /// </summary>
 public sealed class BrailleTranslator {
     const int TranslationMode = (int)(TranslationModes.NoUndefined | TranslationModes.UnicodeBraille | TranslationModes.DotsInputOutput); // Common for all member functions
@@ -135,16 +136,18 @@ public sealed class BrailleTranslator {
  );
     #endregion
 
-    // Member state: the table list as the caller gave it (for messages) and the ASCII-safe, folder-
-    // prefixed form actually handed to LibLouis.
+    // Member state: the table list as the caller gave it (for messages), and either the ASCII-safe,
+    // folder-prefixed form handed to LibLouis or the louis-rs engine.
     private readonly string tableNames;
     private readonly string tablePaths;
+    private readonly LouisRsEngine? louisRs;
 
-    /// <summary>Private constructor. Use <see cref="Create"/> / <see cref="TryCreate"/> from the outside.</summary>
+    /// <summary>Private constructor for the LibLouis engine. Use <see cref="Create(string)"/> from the outside.</summary>
     /// <param name="tableNames">The table list exactly as the caller gave it; kept only for messages.</param>
     /// <param name="normalizedNames">
-    /// The comma-separated list of bundled base file names <see cref="Create"/> has already validated.
-    /// This is the form actually handed to LibLouis, so it must contain no directory or rooted path.
+    /// The comma-separated list of bundled base file names <see cref="Create(string, BrailleEngine)"/> has
+    /// already validated. This is the form actually handed to LibLouis, so it must contain no directory or
+    /// rooted path.
     /// </param>
     private BrailleTranslator(string tableNames, string normalizedNames) {
         this.tableNames = tableNames;
@@ -154,35 +157,67 @@ public sealed class BrailleTranslator {
         this.tablePaths = Path.Combine(AsciiTablesFolder, normalizedNames);
     }
 
+    /// <summary>Private constructor for the louis-rs engine.</summary>
+    private BrailleTranslator(string tableNames, LouisRsEngine louisRs) {
+        this.tableNames = tableNames;
+        this.tablePaths = string.Empty;
+        this.louisRs = louisRs;
+    }
+
+    /// <summary>The engine that translates for this translator.</summary>
+#pragma warning disable SHARPLOUIS001 // The library itself may name its experimental engine.
+    public BrailleEngine Engine => louisRs is null ? BrailleEngine.LibLouis : BrailleEngine.LouisRs;
+#pragma warning restore SHARPLOUIS001
+
     /// <summary>
     /// Translates print text to a dot-pattern string (LibLouis <c>lou_charToDots</c>), one cell per
     /// input character.
     /// </summary>
-    public string CharsToDots(string chars) => InvokeNative(NativeFunction.CharsToDots, chars, [], out _);
+    /// <exception cref="NotSupportedException">The translator uses the louis-rs engine.</exception>
+    public string CharsToDots(string chars) {
+        ThrowIfLouisRs(nameof(CharsToDots), "has no counterpart of lou_charToDots yet");
+        return InvokeNative(NativeFunction.CharsToDots, chars, [], out _);
+    }
 
     /// <summary>Inverse of <see cref="CharsToDots"/> (LibLouis <c>lou_dotsToChar</c>).</summary>
-    public string DotsToChars(string dots) => InvokeNative(NativeFunction.DotsToChars, dots, [], out _);
+    /// <exception cref="NotSupportedException">The translator uses the louis-rs engine.</exception>
+    public string DotsToChars(string dots) {
+        ThrowIfLouisRs(nameof(DotsToChars), "has no counterpart of lou_dotsToChar yet");
+        return InvokeNative(NativeFunction.DotsToChars, dots, [], out _);
+    }
 
     /// <summary>Translates text to Unicode Braille using the translator's table(s).</summary>
-    public string TranslateString(string text) => InvokeNative(NativeFunction.TranslateString, text, [], out _);
+    public string TranslateString(string text) {
+        return louisRs is null ? InvokeNative(NativeFunction.TranslateString, text, [], out _) : louisRs.Translate(text);
+    }
 
     /// <summary>
     /// Translates text to Unicode Braille applying per-character emphasis. <paramref name="typeForms"/>
     /// is indexed like <paramref name="text"/>; shorter arrays leave the remaining characters plain.
     /// </summary>
+    /// <exception cref="NotSupportedException">The translator uses the louis-rs engine.</exception>
     public string TranslateStringWithTypeForms(string text, TypeForm[] typeForms) {
         ArgumentNullException.ThrowIfNull(typeForms);
+        ThrowIfLouisRs(nameof(TranslateStringWithTypeForms), "cannot take emphasis through its C API yet");
         return InvokeNative(NativeFunction.TranslateStringTfe, text, typeForms, out _);
     }
 
     /// <summary>Translates Unicode Braille back to text using the translator's table(s).</summary>
-    public string BackTranslateString(string braille) => InvokeNative(NativeFunction.BackTranslateString, braille, [], out _);
+    /// <exception cref="LouisException">
+    /// The translation failed; on the louis-rs engine, also when the tables cannot be compiled for
+    /// back-translation, which happens on the first back-translation rather than in <see cref="Create(string, BrailleEngine)"/>.
+    /// </exception>
+    public string BackTranslateString(string braille) {
+        return louisRs is null ? InvokeNative(NativeFunction.BackTranslateString, braille, [], out _) : louisRs.BackTranslate(braille);
+    }
 
     /// <summary>
     /// Back-translates Unicode Braille to text and reports the per-character emphasis LibLouis inferred.
     /// </summary>
     /// <returns>The recovered text and a typeform array indexed like that text.</returns>
+    /// <exception cref="NotSupportedException">The translator uses the louis-rs engine.</exception>
     public (string Text, TypeForm[] TypeForms) BackTranslateStringWithTypeForms(string braille) {
+        ThrowIfLouisRs(nameof(BackTranslateStringWithTypeForms), "cannot report emphasis through its C API yet");
         string text = InvokeNative(NativeFunction.BackTranslateStringTfe, braille, [], out TypeForm[] typeForms);
         return (text, typeForms);
     }
@@ -197,45 +232,59 @@ public sealed class BrailleTranslator {
         }
     }
 
+    /// <summary>Gets the version of the given engine: LibLouis, or louis-rs (for example <c>0.4.1</c>).</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="engine"/> is not a defined engine.</exception>
+    /// <exception cref="DllNotFoundException">The engine's native library cannot be loaded.</exception>
+    public static string GetVersion(BrailleEngine engine) {
+        RequireNativeLibrary(engine);
+        return engine == BrailleEngine.LibLouis ? GetVersion() : LouisRsEngine.GetVersion();
+    }
+
     /// <summary>
-    /// Releases LibLouis's <b>process-global</b> cache of compiled translation tables (the native
-    /// <c>lou_free</c> call). This affects every translator in the process, not just one instance, so it
-    /// is normally unnecessary: the cache is cheap to keep and repopulates automatically on the next
-    /// translation. Call it only to reclaim that memory, or to force tables to be recompiled from disk
-    /// after their files have changed at runtime.
+    /// Releases the <b>process-global</b> caches of compiled translation tables: LibLouis's (the native
+    /// <c>lou_free</c> call) and the louis-rs engine's. This affects every translator in the process, not
+    /// just one instance, so it is normally unnecessary: the caches are cheap to keep and repopulate
+    /// automatically on the next translation. Call it only to reclaim that memory, or to force tables to be
+    /// recompiled from disk after their files have changed at runtime. An existing louis-rs translator keeps
+    /// the tables it was created with; create a new one to pick up the changes.
     /// </summary>
     public static void ClearTableCache() {
         lock (NativeLock) {
             lou_free();
         }
+
+        LouisRsEngine.ClearCache();
     }
 
     /// <summary>
     /// Creates a translator bound to <paramref name="tableNames"/> (a single table file name such as
-    /// <c>"en-ueb-g1.ctb"</c>, or a comma-separated list). The table is compiled up front so failures
-    /// surface here rather than on the first translation.
+    /// <c>"en-ueb-g1.ctb"</c>, or a comma-separated list), translated by LibLouis. The table is compiled up
+    /// front so failures surface here rather than on the first translation.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="tableNames"/> is null, empty or whitespace.</exception>
     /// <exception cref="DllNotFoundException">The native <c>liblouis</c> library cannot be loaded (for example off Windows/x64).</exception>
     /// <exception cref="DirectoryNotFoundException">The bundled tables folder is missing.</exception>
     /// <exception cref="FileNotFoundException">A named table file does not exist.</exception>
     /// <exception cref="LouisException">LibLouis could not compile the requested table(s).</exception>
-    public static BrailleTranslator Create(string tableNames) {
+    public static BrailleTranslator Create(string tableNames) => Create(tableNames, BrailleEngine.LibLouis);
+
+    /// <summary>
+    /// Creates a translator bound to <paramref name="tableNames"/>, translated by <paramref name="engine"/>.
+    /// The table is compiled up front for translation, so failures surface here rather than on the first
+    /// translation. The louis-rs engine compiles it for back-translation on the first back-translation.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="tableNames"/> is null, empty or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="engine"/> is not a defined engine.</exception>
+    /// <exception cref="DllNotFoundException">The engine's native library cannot be loaded (for example off Windows/x64).</exception>
+    /// <exception cref="DirectoryNotFoundException">The bundled tables folder is missing.</exception>
+    /// <exception cref="FileNotFoundException">A named table file does not exist.</exception>
+    /// <exception cref="LouisException">The engine could not compile the requested table(s).</exception>
+    public static BrailleTranslator Create(string tableNames, BrailleEngine engine) {
         if (string.IsNullOrWhiteSpace(tableNames)) {
             throw new ArgumentException("A table file name (or comma-separated list) is required.", nameof(tableNames));
         }
 
-        // Probe the native library the same way DllImport would, so an absent/unloadable liblouis.dll
-        // fails with a clear message instead of a first-call DllNotFoundException/BadImageFormatException.
-        if (!NativeLibrary.TryLoad(LibLouisDll, typeof(BrailleTranslator).Assembly, null, out IntPtr libHandle)) {
-            throw new DllNotFoundException(
-                $"The native '{LibLouisDll}' library could not be loaded. SharpLouis ships it for Windows x64; " +
-                "ensure the native asset is present next to your application.");
-        }
-
-        // A successful probe adds a load reference. Release it so repeated Create calls don't leak the
-        // module: DllImport keeps its own reference for the actual P/Invoke calls, so liblouis stays loaded.
-        NativeLibrary.Free(libHandle);
+        RequireNativeLibrary(engine);
 
         if (!Directory.Exists(TablesFolder)) {
             throw new DirectoryNotFoundException($"LibLouis tables folder not found: {TablesFolder}");
@@ -243,9 +292,9 @@ public sealed class BrailleTranslator {
 
         // Only bundled tables are supported. Reduce each entry to its base file name (dropping any
         // directory, rooted path or '..' segment) and require that exact file in the tables folder. The
-        // very same normalized names are what we hand to LibLouis below, so the managed validation and the
+        // very same normalized names are what we hand to the engine below, so the managed validation and the
         // native call can never disagree — a rooted or '..' path can no longer bypass the check, and stray
-        // whitespace can no longer pass validation only to fail inside LibLouis.
+        // whitespace can no longer pass validation only to fail inside the engine.
         var shortNames = new List<string>();
         foreach (string name in tableNames.Split(',')) {
             string shortName = Path.GetFileName(name.Trim());
@@ -259,6 +308,10 @@ public sealed class BrailleTranslator {
             }
 
             shortNames.Add(shortName);
+        }
+
+        if (engine != BrailleEngine.LibLouis) {
+            return new BrailleTranslator(tableNames, LouisRsEngine.Create(shortNames, TablesFolder, tableNames));
         }
 
         EnsureNativeInfo();
@@ -276,17 +329,52 @@ public sealed class BrailleTranslator {
     }
 
     /// <summary>
-    /// Non-throwing variant of <see cref="Create"/>. Returns <see langword="false"/> (with
+    /// Non-throwing variant of <see cref="Create(string)"/>. Returns <see langword="false"/> (with
     /// <paramref name="translator"/> set to <see langword="null"/>) if the native library, tables folder
     /// or a requested table is missing, or the table fails to compile.
     /// </summary>
-    public static bool TryCreate(string tableNames, [NotNullWhen(true)] out BrailleTranslator? translator) {
+    public static bool TryCreate(string tableNames, [NotNullWhen(true)] out BrailleTranslator? translator) =>
+        TryCreate(tableNames, BrailleEngine.LibLouis, out translator);
+
+    /// <summary>
+    /// Non-throwing variant of <see cref="Create(string, BrailleEngine)"/>. Returns <see langword="false"/>
+    /// (with <paramref name="translator"/> set to <see langword="null"/>) if the engine's native library, the
+    /// tables folder or a requested table is missing, or the table fails to compile.
+    /// </summary>
+    public static bool TryCreate(string tableNames, BrailleEngine engine, [NotNullWhen(true)] out BrailleTranslator? translator) {
         try {
-            translator = Create(tableNames);
+            translator = Create(tableNames, engine);
             return true;
         } catch (Exception e) when (e is ArgumentException or DllNotFoundException or BadImageFormatException or IOException or LouisException) {
             translator = null;
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Probes the engine's native library the same way DllImport would, so an absent or unloadable DLL fails
+    /// with a clear message instead of a first-call DllNotFoundException or BadImageFormatException.
+    /// </summary>
+    private static void RequireNativeLibrary(BrailleEngine engine) {
+        if (!Enum.IsDefined(engine)) {
+            throw new ArgumentOutOfRangeException(nameof(engine), engine, "Unknown Braille engine.");
+        }
+
+        string library = engine == BrailleEngine.LibLouis ? LibLouisDll : LouisRsEngine.LibraryName;
+        if (!NativeLibrary.TryLoad(library, typeof(BrailleTranslator).Assembly, null, out IntPtr libHandle)) {
+            throw new DllNotFoundException(
+                $"The native '{library}' library could not be loaded. SharpLouis ships it for Windows x64; " +
+                "ensure the native asset is present next to your application.");
+        }
+
+        // A successful probe adds a load reference. Release it so repeated calls don't leak the module:
+        // DllImport keeps its own reference for the actual P/Invoke calls, so the library stays loaded.
+        NativeLibrary.Free(libHandle);
+    }
+
+    private void ThrowIfLouisRs(string method, string reason) {
+        if (louisRs is not null) {
+            throw new NotSupportedException($"{method} is not available on the louis-rs engine: louis-rs {reason}.");
         }
     }
 

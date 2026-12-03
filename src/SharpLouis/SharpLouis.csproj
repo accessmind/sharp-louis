@@ -89,11 +89,18 @@
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <Visible>false</Visible>
         </None>
+        <!-- The louis-rs engine (louis-capi), flattened to the output root for the same reason. -->
+        <None Update="LibLouis\louis_capi.dll">
+            <Link>louis_capi.dll</Link>
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <Visible>false</Visible>
+        </None>
     </ItemGroup>
 
     <ItemGroup>
         <!-- Native DLL: goes to runtimes/win-x64/native/ for proper NuGet native asset handling -->
         <None Include="LibLouis\liblouis.dll" Pack="true" PackagePath="runtimes/win-x64/native" Visible="false" />
+        <None Include="LibLouis\louis_capi.dll" Pack="true" PackagePath="runtimes/win-x64/native" Visible="false" />
 
         <!-- Tables metadata and translation tables: go to content folder -->
         <None Include="LibLouis\tables.json" Pack="true" PackagePath="content/LibLouis" Visible="false" />

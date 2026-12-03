@@ -5,6 +5,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] — Unreleased
+
+Adds louis-rs, the Rust reimplementation that is to replace LibLouis from late 2027, as a second,
+experimental engine. LibLouis stays the default, and nothing changes for code that doesn't ask for
+louis-rs.
+
+### Added ✨
+
+- An experimental louis-rs engine: louis-rs 0.4.1, through its C API louis-capi 0.1.0, shipped as
+  `louis_capi.dll` next to `liblouis.dll` and reading the same bundled tables. Choose it with
+  `BrailleTranslator.Create(tableNames, BrailleEngine.LouisRs)` or the matching `TryCreate` overload.
+  `BrailleEngine.LouisRs` is marked `[Experimental]`, so using it reports `SHARPLOUIS001` until you
+  suppress that diagnostic. `TranslateString` and `BackTranslateString` work; the typeform methods,
+  `CharsToDots` and `DotsToChars` throw `NotSupportedException` on this engine for now. See "The
+  louis-rs engine" in the README.
+- `BrailleEngine`, `BrailleTranslator.Engine` and `BrailleTranslator.GetVersion(BrailleEngine)`.
+- The sample takes `--engine liblouis|louis-rs`.
+
+### Changed
+
+- `ClearTableCache` also clears the louis-rs engine's cache of compiled tables.
+
 ## [3.1.0] — 2026-12-03
 
 Upgrades the bundled LibLouis to 3.40.0 and fixes three long-standing bugs in how SharpLouis calls it:

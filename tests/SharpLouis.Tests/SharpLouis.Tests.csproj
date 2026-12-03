@@ -36,12 +36,14 @@
   <!--
     Reproduce the runtime layout the wrapper expects (see build/AccessMind.SharpLouis.targets):
       $(OutDir)/liblouis.dll            – native library, resolved by bare name next to the assembly
+      $(OutDir)/louis_capi.dll          – the louis-rs engine, resolved the same way
       $(OutDir)/LibLouis/tables.json    – table metadata read by TableCollection
       $(OutDir)/LibLouis/tables/**      – translation tables opened by path by LibLouis
     A ProjectReference does not flow these data assets, so copy them explicitly from the source tree.
   -->
   <ItemGroup>
     <None Include="..\..\src\SharpLouis\LibLouis\liblouis.dll" Link="liblouis.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="..\..\src\SharpLouis\LibLouis\louis_capi.dll" Link="louis_capi.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="..\..\src\SharpLouis\LibLouis\tables.json" Link="LibLouis\tables.json" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="..\..\src\SharpLouis\LibLouis\tables\**\*" Link="LibLouis\tables\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>

@@ -39,7 +39,11 @@ dotnet format --verify-no-changes
   why `branches: main:` stays as it is)
 - `src/SharpLouis/` - Main project directory
   - `SharpLouis.csproj` - Project file with all build configuration
-  - `BrailleTranslator.cs` - Main translator class with P/Invoke declarations and translation methods
+  - `BrailleTranslator.cs` - Main translator class with the LibLouis P/Invoke declarations and translation methods
+  - `BrailleEngine.cs` - Engine enum: `LibLouis` (default) or `LouisRs`, which is `[Experimental]`
+    (`SHARPLOUIS001`, linked to the README's "The louis-rs engine" section)
+  - `LouisRsEngine.cs` - The louis-rs engine through louis-capi: UTF-8 P/Invoke, a process-wide cache of
+    compiled translators per table list and direction, `SafeHandle`-owned native translators
   - `TableCollection.cs` - Fluent API for filtering translation tables (filters are non-destructive: `FindByLanguage`/`FindLiterary` return a new collection and leave the receiver unchanged, so one populated collection can be reused for several independent queries)
   - `TranslationTable.cs` - Translation table metadata (a `sealed record` with hand-written value
     equality, because `Languages` and `TableTypes` are lists and record-synthesized equality would
@@ -60,6 +64,9 @@ dotnet format --verify-no-changes
   - `build/AccessMind.SharpLouis.targets` - MSBuild targets for NuGet package consumers
   - `LibLouis/` - Native assets
     - `liblouis.dll` - Windows x64 native library
+    - `louis_capi.dll` - louis-capi (the C API of louis-rs), Windows x64, built from a louis-capi release
+      tag with `RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked` so it needs no
+      Visual C++ runtime. Currently louis-capi 0.1.0 / louis-rs 0.4.1
     - `tables.json` - Metadata for all translation tables
     - `tables/` - 400+ Braille translation table files (currently 486, from LibLouis 3.40.0)
 - `tests/SharpLouis.Tests/` - xUnit test project (`net10.0-windows`)
@@ -68,6 +75,8 @@ dotnet format --verify-no-changes
   - `TranslationTableTests.cs` - Pure metadata-predicate logic
   - `EnumTests.cs` - Guards `TranslationModes`/`TypeForm` values against `liblouis.h`
   - `LanguageRangeTests.cs` - RFC 4647 §3.3.2 matching, including the wildcard and singleton cases
+  - `LouisRsEngineTests.cs` - The louis-rs engine end to end, mostly by comparison with LibLouis
+  - `NativeCollection.cs` - The xUnit collection that serializes every native-touching test class
   - The `.csproj` copies `liblouis.dll` (to output root) and `LibLouis/` tables into the test
     output so the translator resolves them exactly as a real consumer would
 - `samples/SharpLouis.Sample/` - Runnable console demo (pick a table, direction and input string),
@@ -80,6 +89,11 @@ dotnet format --verify-no-changes
 - P/Invoke declarations are in the `#region DllImport` in `BrailleTranslator.cs`
 - The native library is referenced by bare name (`liblouis`) and located by the standard .NET native-library resolver (shipped as a `runtimes/win-x64/native` NuGet asset); it is not a hard-coded path, so it works next to the exe and under single-file publish
 - Uses `CallingConvention.StdCall` with `CharSet.Unicode`
+- LibLouis's `formtype` is 16-bit while `TypeForm` is an `int` enum: typeforms cross the boundary as a
+  `ushort[]`, never as `TypeForm[]`. Lengths are widechar counts (UTF-32), not `string.Length`
+- louis-capi (`louis_capi`) is called the same way, by bare name, but takes UTF-8 and returns owned
+  results; `BrailleEngine.LouisRs` routes `TranslateString`/`BackTranslateString` there and makes the
+  typeform methods, `CharsToDots` and `DotsToChars` throw `NotSupportedException`
 - Requires `AllowUnsafeBlocks` for pointer operations
 
 ### NuGet Packaging
@@ -175,7 +189,8 @@ is a record of what shipped, not a chance to stop it.
 
 ## Current Limitations
 
-- Windows x64 only (single `liblouis.dll`)
+- Windows x64 only (`liblouis.dll` and `louis_capi.dll`)
+- The louis-rs engine is experimental: no emphasis or single-character conversion through louis-capi yet
 - Fixed translation mode: `NoUndefined | UnicodeBraille | DotsInputOutput`
 - UTF-32 LibLouis build
 - Platform is restricted to x64 in project file

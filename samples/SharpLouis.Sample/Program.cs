@@ -4,13 +4,14 @@ using AccessMind.SharpLouis;
 // SharpLouis sample — a tiny console app that translates print text to Braille and back again.
 //
 // Usage:
-//   SharpLouis.Sample [--table <file>] [--direction forward|back] [--text <string>]
+//   SharpLouis.Sample [--table <file>] [--direction forward|back] [--text <string>] [--engine liblouis|louis-rs]
 //
 //   --table, -t      Translation table file name (default: en-ueb-g2.ctb). A comma-separated
 //                    list is also accepted. See src/SharpLouis/LibLouis/tables for the full set.
 //   --direction, -d  "forward" (print -> Braille, the default) or "back" (Braille -> print).
 //   --text, -s       The text to translate. In forward mode this is print text; in back mode it
 //                    is a Unicode-Braille string (e.g. ⠓⠑⠇⠇⠕). If omitted, a demo string is used.
+//   --engine, -e     "liblouis" (the default) or "louis-rs", the experimental Rust engine.
 //   --help, -h       Show this help.
 //
 // Examples:
@@ -18,6 +19,7 @@ using AccessMind.SharpLouis;
 //   SharpLouis.Sample --text "Hello, World!"
 //   SharpLouis.Sample -t en-ueb-g1.ctb -s "Braille is fun"
 //   SharpLouis.Sample -d back -s "⠓⠑⠇⠇⠕"
+//   SharpLouis.Sample -e louis-rs -s "Braille is fun"
 
 // Braille lives in the Unicode Braille Patterns block, so make sure the console can render it.
 Console.OutputEncoding = Encoding.UTF8;
@@ -37,14 +39,15 @@ if (options is null) {
     return 0;
 }
 
-Console.WriteLine($"LibLouis version: {BrailleTranslator.GetVersion()}");
+string engineName = options.Engine == BrailleEngine.LibLouis ? "LibLouis" : "louis-rs";
+Console.WriteLine($"Engine:           {engineName} {BrailleTranslator.GetVersion(options.Engine)}");
 Console.WriteLine($"Table:            {options.Table}");
 Console.WriteLine($"Direction:        {(options.Backward ? "back (Braille -> print)" : "forward (print -> Braille)")}");
 Console.WriteLine();
 
 // TryCreate is the non-throwing probe: it returns false (rather than throwing) when the native
 // library, the tables folder, or the requested table is missing or fails to compile.
-if (!BrailleTranslator.TryCreate(options.Table, out BrailleTranslator? translator)) {
+if (!BrailleTranslator.TryCreate(options.Table, options.Engine, out BrailleTranslator? translator)) {
     Console.Error.WriteLine($"Could not load translation table '{options.Table}'.");
     Console.Error.WriteLine("Check the name against the files in LibLouis/tables next to this executable.");
     return 1;
@@ -78,6 +81,7 @@ internal sealed class CommandLineOptions {
     public string Table { get; private set; } = "en-ueb-g2.ctb";
     public string Text { get; private set; } = "Hello, World!";
     public bool Backward { get; private set; }
+    public BrailleEngine Engine { get; private set; } = BrailleEngine.LibLouis;
 
     public static CommandLineOptions? Parse(string[] args) {
         var options = new CommandLineOptions();
@@ -101,6 +105,17 @@ internal sealed class CommandLineOptions {
                         _ => throw new ArgumentException($"Unknown direction '{direction}'. Use 'forward' or 'back'."),
                     };
                     break;
+                case "--engine" or "-e":
+                    string engine = RequireValue(args, ref i, arg);
+                    options.Engine = engine.ToLowerInvariant() switch {
+                        "liblouis" => BrailleEngine.LibLouis,
+                        // The louis-rs engine is experimental (SHARPLOUIS001): opting in is a deliberate choice.
+#pragma warning disable SHARPLOUIS001
+                        "louis-rs" or "louisrs" => BrailleEngine.LouisRs,
+#pragma warning restore SHARPLOUIS001
+                        _ => throw new ArgumentException($"Unknown engine '{engine}'. Use 'liblouis' or 'louis-rs'."),
+                    };
+                    break;
                 default:
                     throw new ArgumentException($"Unknown argument '{arg}'. Pass --help for usage.");
             }
@@ -122,17 +137,19 @@ internal sealed class CommandLineOptions {
             SharpLouis sample — translate print text to Braille and back.
 
             Usage:
-              SharpLouis.Sample [--table <file>] [--direction forward|back] [--text <string>]
+              SharpLouis.Sample [--table <file>] [--direction forward|back] [--text <string>] [--engine liblouis|louis-rs]
 
               --table, -t      Table file name (default: en-ueb-g2.ctb). Comma-separated list allowed.
               --direction, -d  'forward' (print -> Braille, default) or 'back' (Braille -> print).
               --text, -s       Text to translate. Forward: print text. Back: a Unicode-Braille string.
+              --engine, -e     'liblouis' (default) or 'louis-rs', the experimental Rust engine.
               --help, -h       Show this help.
 
             Examples:
               SharpLouis.Sample --text "Hello, World!"
               SharpLouis.Sample -t en-ueb-g1.ctb -s "Braille is fun"
               SharpLouis.Sample -d back -s "⠓⠑⠇⠇⠕"
+              SharpLouis.Sample -e louis-rs -s "Braille is fun"
             """);
     }
 }

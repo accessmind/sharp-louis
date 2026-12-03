@@ -14,7 +14,7 @@
 * **Translation both ways, with emphasis.** Print to Unicode Braille and back, optionally carrying per-character typeforms (bold, italic, underline and friends) in either direction.
 * **A searchable table catalog.** Every table's metadata is parsed from a bundled `tables.json` into a `TranslationTable` record, and `TableCollection` offers a non-destructive fluent API to filter it by language, region, Braille type, grade or contraction level — enough to build a table picker without hard-coding a single file name.
 * **Correct language matching.** LibLouis declares table languages and regions as [RFC 4647 extended language ranges](https://datatracker.ietf.org/doc/html/rfc4647#section-3.3.2) (`*-IL`, `akk-Latn`, `*-fonipa`), and SharpLouis matches them the way LibLouis itself does rather than by string comparison.
-* **Cheap and thread-safe.** A translator holds no unmanaged resource: create one per table, share it across threads, keep it for the lifetime of the app, and never think about disposal.
+* **Cheap and thread-safe.** Compiled tables live in process-wide caches, not in the translator: create one per table, share it across threads, keep it for the lifetime of the app, and never think about disposal.
 * **Fails early and clearly.** Tables are compiled at `Create` time, so a missing native library or a broken table throws a descriptive exception up front — with `TryCreate` for when you would rather probe than catch.
 * **Packaged properly.** A plain `net10.0` target, a RID-scoped native asset, XML docs for IntelliSense, and SourceLink-enabled `snupkg` symbols so you can step straight into the library source from GitHub.
 
@@ -39,8 +39,8 @@ The package includes the native LibLouis DLL and all translation tables, which a
 ```csharp
 using AccessMind.SharpLouis;
 
-// Create a translator for a translation table. It owns no unmanaged resource, so there is
-// nothing to dispose — just create one and use it. Create throws a descriptive exception if
+// Create a translator for a translation table. Compiled tables are cached process-wide, so there
+// is nothing to dispose — just create one and use it. Create throws a descriptive exception if
 // the native library or the table is missing (use BrailleTranslator.TryCreate for a non-throwing probe).
 var translator = BrailleTranslator.Create("en-ueb-g1.ctb");
 
@@ -64,9 +64,9 @@ However, for a long time there was no publicly available open-source wrapper for
 
 SharpLouis has been shipping since 2024 and its API is stable — see the [change log](CHANGELOG.md) for what changed in each release. A few deliberate scoping choices remain, though, and they are worth knowing before you build on it.
 
-* For now, only Windows is supported as we provide LibLouis DLL and tables inside the package. The managed assembly targets plain `net10.0`, so a cross-platform project can reference it without a hard platform block, but any call into it will fail at runtime off Windows x64 (the compiler will also warn via `[SupportedOSPlatform("windows")]`);
+* For now, only Windows is supported as we provide the LibLouis and louis-rs DLLs and the tables inside the package. The managed assembly targets plain `net10.0`, so a cross-platform project can reference it without a hard platform block, but any call into it will fail at runtime off Windows x64 (the compiler will also warn via `[SupportedOSPlatform("windows")]`);
 * Currently only 64-bit systems are supported (platform is restricted to x64 in the project file);
-* The bundled LibLouis native library is version 3.40.0. You can confirm the exact version at runtime with `BrailleTranslator.GetVersion()`;
+* The bundled LibLouis native library is version 3.40.0, and the louis-rs engine is louis-rs 0.4.1. You can confirm the exact versions at runtime with `BrailleTranslator.GetVersion()` and `BrailleTranslator.GetVersion(BrailleEngine.LouisRs)`;
 * The DLL is built with UTF-32 support (see LibLouis documentation if you don’t know what we are talking about);
 * Translation tables are both bundled with the package and listed in a JSON file for displaying and filtering (see the section about translate table collection below). The utility that processes tables is called [LLJT](https://github.com/accessmind/liblouis-jsonify-tables) and is also open-source.
 * Translation mode is fixed to `TranslationModes.NoUndefined | TranslationModes.UnicodeBraille | TranslationModes.DotsInputOutput`, i.e., currently SharpLouis works only with Unicode Braille internally and no output for undefined characters is provided.
@@ -74,9 +74,9 @@ SharpLouis has been shipping since 2024 and its API is stable — see the [chang
 
 ## The Translator
 
-The main `BrailleTranslator` class exposes several public methods, most of which are directly wrapped C API methods provided by LibLouis. Every translator serializes its native calls internally, so a single instance is safe to share across threads.
+The main `BrailleTranslator` class exposes several public methods, most of which are directly wrapped C API methods provided by LibLouis. A single instance is safe to share across threads: LibLouis calls are serialized internally, and louis-rs translators are immutable and need no lock.
 
-* `static BrailleTranslator Create(string tableNames)` — Creates the translator that can be subsequently used. The parameter, although stated in plural, is usually a single table name relative to the path where the translation tables are located, so usually it's something like `"en-ueb-g1.ctb"` (a comma-separated list is also accepted). The table is compiled up front, so a broken or missing table fails here rather than on the first translation: `Create` throws `ArgumentException`, `DllNotFoundException`, `FileNotFoundException`, or `LouisException` as appropriate. A translator owns no unmanaged resource, so it is cheap to create, thread-safe to share, and there is nothing to dispose.
+* `static BrailleTranslator Create(string tableNames)` — Creates the translator that can be subsequently used. The parameter, although stated in plural, is usually a single table name relative to the path where the translation tables are located, so usually it's something like `"en-ueb-g1.ctb"` (a comma-separated list is also accepted). The table is compiled up front, so a broken or missing table fails here rather than on the first translation: `Create` throws `ArgumentException`, `DllNotFoundException`, `FileNotFoundException`, or `LouisException` as appropriate. Compiled tables are cached process-wide, not owned by the translator, so it is cheap to create, thread-safe to share, and there is nothing to dispose.
 * `static BrailleTranslator Create(string tableNames, BrailleEngine engine)` — The same, translated by the given engine: `BrailleEngine.LibLouis` (what the overload above uses) or the experimental `BrailleEngine.LouisRs`. Throws `ArgumentOutOfRangeException` for an undefined engine.
 * `static bool TryCreate(string tableNames, out BrailleTranslator? translator)` — Non-throwing form of `Create`: returns `false` (with `translator` set to `null`) instead of throwing when the native library, tables folder, or a requested table is unavailable. Useful for probing availability. A `TryCreate(string tableNames, BrailleEngine engine, out BrailleTranslator? translator)` overload takes an engine.
 * `BrailleEngine Engine` — The engine this translator uses.
@@ -255,7 +255,7 @@ The package will be created in the `src/SharpLouis/bin/Release/` directory. The 
 dotnet test SharpLouis.sln
 ```
 
-The test project exercises the real native `liblouis.dll` — the tables and the DLL are copied into the test output exactly as a real consumer would get them — so it only runs on Windows x64.
+The test project exercises the real native `liblouis.dll` and `louis_capi.dll` — the tables and the DLLs are copied into the test output exactly as a real consumer would get them — so it only runs on Windows x64.
 
 ### Project Structure
 

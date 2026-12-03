@@ -77,7 +77,7 @@ dotnet format --verify-no-changes
   - `LanguageRangeTests.cs` - RFC 4647 §3.3.2 matching, including the wildcard and singleton cases
   - `LouisRsEngineTests.cs` - The louis-rs engine end to end, mostly by comparison with LibLouis
   - `NativeCollection.cs` - The xUnit collection that serializes every native-touching test class
-  - The `.csproj` copies `liblouis.dll` (to output root) and `LibLouis/` tables into the test
+  - The `.csproj` copies `liblouis.dll` and `louis_capi.dll` (to output root) and `LibLouis/` tables into the test
     output so the translator resolves them exactly as a real consumer would
 - `samples/SharpLouis.Sample/` - Runnable console demo (pick a table, direction and input string),
   linked from the README's Quick Start. It is part of the solution, so a breaking API change breaks
@@ -186,6 +186,11 @@ is a record of what shipped, not a chance to stop it.
 - The bundled LibLouis version and the table count are written out in **three** places that must move
   together on an upgrade: this file (Project Structure), the README's **Features** section, and the
   README's **Limitations and Particularities** section. Currently 3.40.0 / 486 tables
+- Likewise the bundled louis-rs version (with its louis-capi version) appears in this file (Project
+  Structure), the README's **Features**, **Limitations and Particularities** and **The louis-rs engine**
+  sections, and the `GetVersion_ReportsTheBundledLouisRs` test. The louis-rs section also quotes parity
+  figures (identical tables forward and backward) that must be remeasured on any upgrade of either engine.
+  Currently louis-rs 0.4.1 / louis-capi 0.1.0
 
 ## Current Limitations
 

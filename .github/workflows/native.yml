@@ -1,0 +1,98 @@
+# Builds louis_capi.dll (the louis-rs engine) from native/louis-capi and checks SharpLouis against it.
+#
+# Runs on pull requests that touch the recipe or the committed DLL, which includes every Dependabot pull
+# request for louis-capi or louis-rs, and on demand. It:
+#   1. builds the DLL on windows-latest with a static C runtime and uploads it as the
+#      "louis_capi-dll" artifact: that file is what gets committed to src/SharpLouis/LibLouis/;
+#   2. runs the engine parity check and the test suite with the built DLL, and writes the parity
+#      figures (quoted in the README) to the run summary;
+#   3. fails while the committed DLL is not the louis-rs version Cargo.lock resolves, so a recipe bump
+#      cannot be merged without its DLL.
+# See "Upgrading the native engines" in CLAUDE.md.
+
+name: Native
+
+on:
+  pull_request:
+    branches: [ "master" ]
+    paths:
+      - "native/**"
+      - "src/SharpLouis/LibLouis/louis_capi.dll"
+      - ".github/workflows/native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  louis-capi:
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+    - name: Setup Rust
+      run: |
+        rustup toolchain install stable --profile minimal --no-self-update
+        rustup default stable
+
+    - name: Read the expected and committed louis-rs versions
+      id: versions
+      run: |
+        $expected = ./native/louis-capi/Get-LouisRsVersion.ps1 -Lock native/louis-capi/Cargo.lock
+        $committed = pwsh -NoProfile -File native/louis-capi/Get-LouisRsVersion.ps1 -Dll src/SharpLouis/LibLouis/louis_capi.dll
+        "expected=$expected" >> $env:GITHUB_OUTPUT
+        "committed=$committed" >> $env:GITHUB_OUTPUT
+        "Cargo.lock resolves louis-rs **$expected**; the committed louis_capi.dll is louis-rs **$committed**." >> $env:GITHUB_STEP_SUMMARY
+
+    - name: Build louis_capi.dll
+      working-directory: native/louis-capi
+      env:
+        RUSTFLAGS: -C target-feature=+crt-static
+      run: cargo build --release --locked
+
+    - name: Check the built DLL reports the expected version
+      run: |
+        $built = pwsh -NoProfile -File native/louis-capi/Get-LouisRsVersion.ps1 -Dll native/louis-capi/target/release/louis_capi.dll
+        if ($built -ne '${{ steps.versions.outputs.expected }}') {
+          throw "The built DLL reports louis-rs $built, but Cargo.lock resolves ${{ steps.versions.outputs.expected }}."
+        }
+
+    - name: Upload louis_capi.dll
+      uses: actions/upload-artifact@v7
+      with:
+        name: louis_capi-dll
+        path: native/louis-capi/target/release/louis_capi.dll
+        if-no-files-found: error
+
+    - name: Use the built DLL
+      run: Copy-Item native/louis-capi/target/release/louis_capi.dll src/SharpLouis/LibLouis/louis_capi.dll -Force
+
+    - name: Engine parity
+      run: dotnet run --project tools/SharpLouis.EngineParity -c Release -- --diffs "$env:RUNNER_TEMP/parity-diffs.txt" --summary "$env:GITHUB_STEP_SUMMARY"
+
+    - name: Upload parity differences
+      uses: actions/upload-artifact@v7
+      with:
+        name: parity-diffs
+        path: ${{ runner.temp }}/parity-diffs.txt
+
+    # After a louis-rs bump, GetVersion_ReportsTheBundledLouisRs fails until its pin is updated with
+    # the README: that failure is the reminder, not a breakage.
+    - name: Test with the built DLL
+      run: dotnet test -c Release --verbosity normal
+
+    - name: Require the committed DLL to match Cargo.lock
+      if: always() && steps.versions.outcome == 'success'
+      run: |
+        $expected = '${{ steps.versions.outputs.expected }}'
+        $committed = '${{ steps.versions.outputs.committed }}'
+        if ($committed -ne $expected) {
+          "**Commit the DLL:** download the louis_capi-dll artifact of this run into src/SharpLouis/LibLouis/ and push it to this branch." >> $env:GITHUB_STEP_SUMMARY
+          throw "The committed louis_capi.dll is louis-rs $committed, but Cargo.lock resolves louis-rs $expected."
+        }

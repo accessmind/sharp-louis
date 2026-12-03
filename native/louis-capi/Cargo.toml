@@ -1,0 +1,26 @@
+# Builds louis_capi.dll, the louis-rs engine SharpLouis ships in src/SharpLouis/LibLouis/.
+#
+# This crate is only a recipe: it re-exports louis-capi (the C API of louis-rs, from crates.io) as a
+# cdylib under the DLL name SharpLouis P/Invokes. It also gives Dependabot a manifest to watch, so a new
+# louis-capi or louis-rs release arrives as a pull request. See "Upgrading the native engines" in
+# CLAUDE.md for what to do with one.
+#
+# Build (static C runtime, so the DLL needs only Windows system DLLs):
+#   RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked
+[package]
+name = "louis_capi"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "LGPL-2.1-or-later"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# The C API. Pinned exactly: the DLL SharpLouis ships is built from this version.
+louis-capi = "=0.1.0"
+# Not used directly. Listed so that Dependabot reports louis-rs releases: a 0.4.x release updates the
+# louis-rs that louis-capi uses. A release louis-capi does not accept yet (0.5) leaves two louis-rs
+# versions in Cargo.lock, which means waiting for a louis-capi release.
+louis-rs = "0.4.1"

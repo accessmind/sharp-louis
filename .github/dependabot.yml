@@ -46,3 +46,29 @@ updates:
       - "dependencies"
     assignees:
       - "Menelion"
+
+  # The louis-rs engine: native/louis-capi is the recipe for src/SharpLouis/LibLouis/louis_capi.dll.
+  # A pull request from here only bumps the recipe; the DLL itself is rebuilt by the "Native" workflow
+  # and committed by hand. See "Upgrading the native engines" in CLAUDE.md.
+  - package-ecosystem: "cargo"
+    directory: "/native/louis-capi"
+    schedule:
+      interval: "weekly"
+      day: "saturday"
+      time: "07:00"
+      timezone: "Europe/Paris"
+    open-pull-requests-limit: 5
+    pull-request-branch-name:
+      separator: "-"
+    groups:
+      louis-rs:
+        patterns:
+          - "louis-capi"
+          - "louis-rs"
+    commit-message:
+      prefix: "Deps"
+      include: "scope"
+    labels:
+      - "dependencies"
+    assignees:
+      - "Menelion"

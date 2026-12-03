@@ -5,6 +5,43 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] — Unreleased
+
+Upgrades the bundled LibLouis to 3.40.0 and fixes emphasis, which never reached LibLouis correctly.
+The public API is unchanged.
+
+### Added ✨
+
+- Upgraded the bundled native LibLouis to **3.40.0** (from 3.39.0), still built for Windows x64 with
+  UTF-32 (UCS-4) support, and refreshed all bundled translation tables to match: 486 files, up from
+  478. New in this LibLouis release: Kyrgyz (`ky-g1.utb`), Ukrainian with European letters
+  (`uk-eu.utb`), Spanish tables updated to the current Comisión Braille Española standards, with new
+  ones for chess (`es-chess.utb`), 8-dot mathematics (`es-math-8dots.utb`) and 8-dot chemistry
+  (`es-chem-8dots.utb`), entry tables for Galician (`gl.tbl`) and Basque (`eu.tbl`), better
+  back-translation of UEB capitals, several memory-safety fixes, and more. See the
+  [LibLouis 3.40.0 release notes](https://github.com/liblouis/liblouis/releases/tag/v3.40.0).
+
+### Removed 🗑️
+
+- `es.tbl` is gone, because LibLouis 3.40.0 merged it into `es-g1.ctb`. Creating a translator for
+  `es.tbl` now throws `FileNotFoundException`; use `es-g1.ctb`, which now carries the Spanish
+  uncontracted metadata that `es.tbl` used to.
+
+### Fixed 🐛
+
+- `TranslateStringWithTypeForms` and `BackTranslateStringWithTypeForms` handed LibLouis a typeform
+  buffer of the wrong element size: `TypeForm` is a 32-bit enum, LibLouis's `formtype` a 16-bit
+  value. LibLouis therefore read every other character as plain text, so emphasis came out as
+  scattered symbol indicators instead of one word or passage indicator, and the typeforms reported by
+  back-translation were paired up. Both methods now give LibLouis 16-bit typeforms. `TypeForm` itself
+  is unchanged.
+- Text containing a character outside the Basic Multilingual Plane, such as an emoji, made LibLouis
+  read past the end of the input: the input length was counted in UTF-16 chars, but the UTF-32 build
+  of LibLouis counts one widechar for each such character. `CharsToDots`, for example, returned an
+  extra cell made from whatever followed the input in memory. The length is now counted in widechars,
+  and typeforms are converted between LibLouis's indices and the string's, so they stay indexed like
+  the .NET string in both directions.
+
 ## [3.0.0] — 2026-09-02
 
 Upgrades the bundled LibLouis to 3.39.0 and reworks translation table metadata to carry what LibLouis

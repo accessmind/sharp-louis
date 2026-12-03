@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.2.0] — Unreleased
+## [3.2.0] — 2026-12-03
 
 Adds louis-rs, the Rust reimplementation that is to replace LibLouis from late 2027, as a second,
 experimental engine. LibLouis stays the default, and nothing changes for code that doesn't ask for

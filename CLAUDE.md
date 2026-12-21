@@ -45,6 +45,8 @@ dotnet format --verify-no-changes
   - `LouisRsEngine.cs` - The louis-rs engine through louis-capi: UTF-8 P/Invoke, a process-wide cache of
     compiled translators per table list and direction, `SafeHandle`-owned native translators
   - `TableCollection.cs` - Fluent API for filtering translation tables (filters are non-destructive: `FindByLanguage`/`FindLiterary` return a new collection and leave the receiver unchanged, so one populated collection can be reused for several independent queries)
+  - `TablesJsonContext.cs` - `System.Text.Json` source-generation context for `tables.json`. The library is
+    `IsAotCompatible`, so JSON must go through it, never through reflection-based `JsonSerializer` calls
   - `TranslationTable.cs` - Translation table metadata (a `sealed record` with hand-written value
     equality, because `Languages` and `TableTypes` are lists and record-synthesized equality would
     compare those by reference)
@@ -77,6 +79,8 @@ dotnet format --verify-no-changes
   - `LanguageRangeTests.cs` - RFC 4647 §3.3.2 matching, including the wildcard and singleton cases
   - `LouisRsEngineTests.cs` - The louis-rs engine end to end, mostly by comparison with LibLouis
   - `NativeCollection.cs` - The xUnit collection that serializes every native-touching test class
+  - The `.csproj` turns reflection-based JSON off, as in a Native AOT app, so a regression in reading
+    `tables.json` fails the tests
   - The `.csproj` copies `liblouis.dll` and `louis_capi.dll` (to output root) and `LibLouis/` tables into the test
     output so the translator resolves them exactly as a real consumer would
 - `samples/SharpLouis.Sample/` - Runnable console demo (pick a table, direction, engine and input

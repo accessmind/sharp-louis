@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native AOT and trimming support. The assembly is now marked AOT-compatible and trimmable, and an
   application published with `PublishAot` can use the whole API with no trim or AOT warnings from
   SharpLouis.
+- Emphasis on the louis-rs engine: `TranslateStringWithTypeForms` and
+  `BackTranslateStringWithTypeForms` no longer throw `NotSupportedException` there, and take and give
+  the same typeforms as on LibLouis, through the emphasis API louis-capi 0.1.1 adds. `TypeForm.NoTranslate`
+  and `TypeForm.NoContract` still throw on louis-rs, which has no counterpart of them. With an italic
+  word and a bold phrase, louis-rs gives the same braille as LibLouis for 251 of the 253 tables it
+  loads. Back-translated, louis-rs reports exactly the emphasized characters, where LibLouis carries
+  each stretch on to the following space.
+- The engine parity tool also compares the two engines with emphasis.
 
 ### Changed
 

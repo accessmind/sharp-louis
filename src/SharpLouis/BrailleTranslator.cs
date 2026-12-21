@@ -194,12 +194,17 @@ public sealed class BrailleTranslator {
     /// <summary>
     /// Translates text to Unicode Braille applying per-character emphasis. <paramref name="typeForms"/>
     /// is indexed like <paramref name="text"/>; shorter arrays leave the remaining characters plain.
+    /// <see cref="TypeForm.Italic"/>, <see cref="TypeForm.Underline"/>, <see cref="TypeForm.Bold"/> and
+    /// <see cref="TypeForm.Emphasis4"/> to <see cref="TypeForm.Emphasis10"/> stand for the first to tenth
+    /// emphasis class the table declares, on both engines.
     /// </summary>
-    /// <exception cref="NotSupportedException">The translator uses the louis-rs engine.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The translator uses the louis-rs engine and a typeform includes <see cref="TypeForm.NoTranslate"/> or
+    /// <see cref="TypeForm.NoContract"/>, which louis-rs has no counterpart of.
+    /// </exception>
     public string TranslateStringWithTypeForms(string text, TypeForm[] typeForms) {
         ArgumentNullException.ThrowIfNull(typeForms);
-        ThrowIfLouisRs(nameof(TranslateStringWithTypeForms), "cannot take emphasis through its C API yet");
-        return InvokeNative(NativeFunction.TranslateStringTfe, text, typeForms, out _);
+        return louisRs is null ? InvokeNative(NativeFunction.TranslateStringTfe, text, typeForms, out _) : louisRs.Translate(text, typeForms);
     }
 
     /// <summary>Translates Unicode Braille back to text using the translator's table(s).</summary>
@@ -212,13 +217,18 @@ public sealed class BrailleTranslator {
     }
 
     /// <summary>
-    /// Back-translates Unicode Braille to text and reports the per-character emphasis LibLouis inferred.
+    /// Back-translates Unicode Braille to text and reports the per-character emphasis its indicators give.
     /// </summary>
     /// <returns>The recovered text and a typeform array indexed like that text.</returns>
-    /// <exception cref="NotSupportedException">The translator uses the louis-rs engine.</exception>
+    /// <exception cref="LouisException">
+    /// The translation failed; on the louis-rs engine, also when the tables cannot be compiled for
+    /// back-translation, as with <see cref="BackTranslateString"/>.
+    /// </exception>
     public (string Text, TypeForm[] TypeForms) BackTranslateStringWithTypeForms(string braille) {
-        ThrowIfLouisRs(nameof(BackTranslateStringWithTypeForms), "cannot report emphasis through its C API yet");
-        string text = InvokeNative(NativeFunction.BackTranslateStringTfe, braille, [], out TypeForm[] typeForms);
+        TypeForm[] typeForms;
+        string text = louisRs is null
+            ? InvokeNative(NativeFunction.BackTranslateStringTfe, braille, [], out typeForms)
+            : louisRs.BackTranslate(braille, out typeForms);
         return (text, typeForms);
     }
 

@@ -38,12 +38,19 @@ internal sealed class LouisRsEngine {
     private const uint ForwardModes = 1 << 3;
     private const uint BackwardModes = 0;
 
+    // TypeForm.ComputerBraille is bit 10, louis-rs's computer_braille class; the bits below it are the
+    // classes the tables declare. louis-rs has nothing for the bits above it.
+    private const int ComputerBrailleBit = 10;
+    private const string ComputerBrailleClass = "computer_braille";
+    private const int Unsupported = (int)(TypeForm.NoTranslate | TypeForm.NoContract);
+
     private static readonly ConcurrentDictionary<(string Tables, uint Direction), Lazy<TranslatorHandle>> Cache = new();
 
     private readonly string[] tableNames;
     private readonly string tablesFolder;
     private readonly string displayName;
     private readonly TranslatorHandle forward;
+    private string[]? emphasisClasses;
 
     private LouisRsEngine(string[] tableNames, string tablesFolder, string displayName, TranslatorHandle forward) {
         this.tableNames = tableNames;
@@ -68,13 +75,32 @@ internal sealed class LouisRsEngine {
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
     private static extern void louis_translator_free(IntPtr translator);
 
+    // Emphasis of ClassName over the characters [Start, End), counted in Unicode scalar values.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LouisEmphasisSpan {
+        public IntPtr ClassName;
+        public nuint Start;
+        public nuint End;
+    }
+
+    // The classes the tables declare with emphclass, in declaration order: an array of len UTF-8 C strings
+    // owned by the translator.
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
-    private static extern LouisStatus louis_translate(
-        TranslatorHandle translator, byte[] input, nuint len, uint modes, IntPtr cursor, out IntPtr result);
+    private static extern IntPtr louis_translator_emphasis_classes(TranslatorHandle translator, out nuint len);
+
+    // louis_translate with no spans, which is what louis-capi's own louis_translate calls.
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern LouisStatus louis_translate_with_emphasis(
+        TranslatorHandle translator, byte[] input, nuint len, uint modes, IntPtr cursor,
+        LouisEmphasisSpan[]? emphasis, nuint nEmphasis, out IntPtr result);
 
     // The output is owned by the result and valid until louis_result_free.
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr louis_result_output(IntPtr result, out nuint len);
+
+    // Backward, the emphasis the braille indicates in the output, owned by the result like the output.
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr louis_result_emphasis(IntPtr result, out nuint len);
 
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
     private static extern void louis_result_free(IntPtr result);
@@ -105,32 +131,163 @@ internal sealed class LouisRsEngine {
     /// <summary>Drops every cached translator. Engines that hold one keep it until they are collected.</summary>
     internal static void ClearCache() => Cache.Clear();
 
-    internal string Translate(string text) => Run(forward, text, ForwardModes);
+    internal string Translate(string text) => Run(forward, text, ForwardModes, [], out _);
 
-    internal string BackTranslate(string braille) {
+    /// <summary>
+    /// Translates with emphasis. LibLouis gives typeform bit <c>1 &lt;&lt; i</c> to the i-th class a table
+    /// declares with <c>emphclass</c>, so <see cref="TypeForm.Italic"/> to <see cref="TypeForm.Emphasis10"/>
+    /// become spans of the first to tenth declared class, whatever their names, and a bit for a class the
+    /// table doesn't declare is ignored, as in LibLouis. <see cref="TypeForm.ComputerBraille"/> becomes
+    /// louis-rs's <c>computer_braille</c> class, which needs no declaration.
+    /// </summary>
+    /// <exception cref="NotSupportedException">A typeform has <see cref="TypeForm.NoTranslate"/> or <see cref="TypeForm.NoContract"/>.</exception>
+    internal string Translate(string text, TypeForm[] typeForms) {
+        int[] scalarForms = ToScalarIndexed(text, typeForms);
+        if (Array.Exists(scalarForms, f => (f & Unsupported) != 0)) {
+            throw new NotSupportedException(
+                "TypeForm.NoTranslate and TypeForm.NoContract are not available on the louis-rs engine: louis-rs has no counterpart of them.");
+        }
+
+        var spans = new List<(string Class, int Start, int End)>();
+        for (int bit = 0; bit <= ComputerBrailleBit; bit++) {
+            string? className = bit == ComputerBrailleBit ? ComputerBrailleClass : bit < EmphasisClasses.Length ? EmphasisClasses[bit] : null;
+            if (className is null) {
+                continue;
+            }
+
+            int mask = 1 << bit;
+            for (int start = 0; start < scalarForms.Length; start++) {
+                if ((scalarForms[start] & mask) == 0) {
+                    continue;
+                }
+
+                int end = start + 1;
+                while (end < scalarForms.Length && (scalarForms[end] & mask) != 0) {
+                    end++;
+                }
+
+                spans.Add((className, start, end));
+                start = end;
+            }
+        }
+
+        return Run(forward, text, ForwardModes, spans, out _);
+    }
+
+    internal string BackTranslate(string braille) => BackTranslate(braille, out _);
+
+    /// <summary>Back-translates, and reports the emphasis the braille indicates, one typeform per char of the text.</summary>
+    internal string BackTranslate(string braille, out TypeForm[] typeForms) {
+        typeForms = [];
         if (braille.Length == 0) {
             return string.Empty;
         }
 
-        return Run(GetTranslator(tableNames, tablesFolder, displayName, Backward), braille, BackwardModes);
+        TranslatorHandle backward = GetTranslator(tableNames, tablesFolder, displayName, Backward);
+        string text = Run(backward, braille, BackwardModes, [], out var spans);
+
+        // Spans count Unicode scalar values; the typeforms are indexed like the .NET string, so both chars
+        // of a surrogate pair take the typeform of their character.
+        var utf16Start = new List<int>(text.Length);
+        for (int i = 0; i < text.Length; i += char.IsSurrogatePair(text, i) ? 2 : 1) {
+            utf16Start.Add(i);
+        }
+
+        utf16Start.Add(text.Length);
+        typeForms = new TypeForm[text.Length];
+        foreach (var (className, start, end) in spans) {
+            TypeForm form = ToTypeForm(className);
+            int last = Math.Min(end, utf16Start.Count - 1);
+            for (int i = utf16Start[Math.Min(start, last)]; i < utf16Start[last]; i++) {
+                typeForms[i] |= form;
+            }
+        }
+
+        return text;
     }
 
-    private string Run(TranslatorHandle translator, string input, uint modes) {
+    /// <summary>
+    /// The emphasis classes the tables declare, in declaration order, as LibLouis numbers typeform bits. Read
+    /// on first use; a race only reads the same list twice.
+    /// </summary>
+    private string[] EmphasisClasses => emphasisClasses ??= ReadEmphasisClasses(forward);
+
+    private static string[] ReadEmphasisClasses(TranslatorHandle translator) {
+        IntPtr array = louis_translator_emphasis_classes(translator, out nuint length);
+        var classes = new string[checked((int)length)];
+        for (int i = 0; i < classes.Length; i++) {
+            classes[i] = Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(array, i * IntPtr.Size)) ?? string.Empty;
+        }
+
+        return classes;
+    }
+
+    private TypeForm ToTypeForm(string className) {
+        if (className == ComputerBrailleClass) {
+            return TypeForm.ComputerBraille;
+        }
+
+        int index = Array.IndexOf(EmphasisClasses, className);
+        return index is >= 0 and < ComputerBrailleBit ? (TypeForm)(1 << index) : TypeForm.PlainText;
+    }
+
+    /// <summary>
+    /// Converts typeforms indexed like the .NET string, as the public API takes them, to one per Unicode
+    /// scalar value, as louis-capi counts positions. A surrogate pair takes the typeform given for its first
+    /// char, as with LibLouis's UTF-32 widechars; characters past the end of the array are plain.
+    /// </summary>
+    private static int[] ToScalarIndexed(string text, TypeForm[] typeForms) {
+        var result = new List<int>(Math.Min(text.Length, typeForms.Length));
+        for (int i = 0; i < text.Length && i < typeForms.Length; i += char.IsSurrogatePair(text, i) ? 2 : 1) {
+            result.Add((int)typeForms[i]);
+        }
+
+        return [.. result];
+    }
+
+    private string Run(TranslatorHandle translator, string input, uint modes,
+        List<(string Class, int Start, int End)> emphasis, out List<(string Class, int Start, int End)> resultEmphasis) {
+        resultEmphasis = [];
         if (input.Length == 0) {
             return string.Empty;
         }
 
         byte[] utf8 = Encoding.UTF8.GetBytes(input);
-        LouisStatus status = louis_translate(translator, utf8, (nuint)utf8.Length, modes, IntPtr.Zero, out IntPtr result);
-        if (status != LouisStatus.Ok) {
-            throw new LouisException($"louis-rs could not translate with the table list '{displayName}': {LastError()}");
-        }
-
+        var spans = new LouisEmphasisSpan[emphasis.Count];
         try {
-            IntPtr output = louis_result_output(result, out nuint length);
-            return Marshal.PtrToStringUTF8(output, checked((int)length));
+            for (int i = 0; i < spans.Length; i++) {
+                spans[i] = new LouisEmphasisSpan {
+                    ClassName = Marshal.StringToCoTaskMemUTF8(emphasis[i].Class),
+                    Start = (nuint)emphasis[i].Start,
+                    End = (nuint)emphasis[i].End,
+                };
+            }
+
+            LouisStatus status = louis_translate_with_emphasis(
+                translator, utf8, (nuint)utf8.Length, modes, IntPtr.Zero, spans, (nuint)spans.Length, out IntPtr result);
+            if (status != LouisStatus.Ok) {
+                throw new LouisException($"louis-rs could not translate with the table list '{displayName}': {LastError()}");
+            }
+
+            try {
+                IntPtr output = louis_result_output(result, out nuint length);
+                string text = Marshal.PtrToStringUTF8(output, checked((int)length));
+
+                IntPtr found = louis_result_emphasis(result, out nuint count);
+                int size = Marshal.SizeOf<LouisEmphasisSpan>();
+                for (int i = 0; i < checked((int)count); i++) {
+                    var span = Marshal.PtrToStructure<LouisEmphasisSpan>(found + (i * size));
+                    resultEmphasis.Add((Marshal.PtrToStringUTF8(span.ClassName) ?? string.Empty, checked((int)span.Start), checked((int)span.End)));
+                }
+
+                return text;
+            } finally {
+                louis_result_free(result);
+            }
         } finally {
-            louis_result_free(result);
+            foreach (LouisEmphasisSpan span in spans) {
+                Marshal.FreeCoTaskMem(span.ClassName);
+            }
         }
     }
 

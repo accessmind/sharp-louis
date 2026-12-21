@@ -101,8 +101,14 @@ dotnet format --verify-no-changes
 - LibLouis's `formtype` is 16-bit while `TypeForm` is an `int` enum: typeforms cross the boundary as a
   `ushort[]`, never as `TypeForm[]`. Lengths are widechar counts (UTF-32), not `string.Length`
 - louis-capi (`louis_capi`) is called the same way, by bare name, but takes UTF-8 and returns owned
-  results; `BrailleEngine.LouisRs` routes `TranslateString`/`BackTranslateString` there and makes the
-  typeform methods, `CharsToDots` and `DotsToChars` throw `NotSupportedException`
+  results; `BrailleEngine.LouisRs` routes the translation and typeform methods there and makes
+  `CharsToDots` and `DotsToChars` throw `NotSupportedException`
+- louis-capi takes emphasis as class-name spans, not typeforms. LibLouis gives typeform bit `1 << i` to
+  the i-th `emphclass` a table declares, whatever its name, so `LouisRsEngine` maps bits 0–9 to
+  `louis_translator_emphasis_classes()[i]` by position (never by the names italic/underline/bold) and
+  `ComputerBraille` to louis-rs's `computer_braille` class. `NoTranslate` and `NoContract` have no
+  louis-rs counterpart and throw `NotSupportedException`. Spans and positions count Unicode scalar
+  values, so surrogate pairs are converted both ways
 - Requires `AllowUnsafeBlocks` for pointer operations
 
 ### NuGet Packaging
@@ -269,9 +275,11 @@ exactly and lists louis-rs only so Dependabot reports louis-rs releases.
 1. Check out the Dependabot pull request (`gh pr checkout <number>`) and read what changed: the
    louis-capi and louis-rs release notes, and the C header between the two louis-capi tags. The user
    keeps clones at `C:/repos/louis-capi` and `C:/repos/louis-rs`; do not modify them, use worktrees or
-   `git show`. SharpLouis calls `louis_translator_new`, `louis_translator_free`, `louis_translate`,
-   `louis_result_output`, `louis_result_free`, `louis_last_error` and `louis_version` (in
-   `LouisRsEngine.cs`); a change to any of them, or to the modes and status codes, means updating it.
+   `git show`. SharpLouis calls `louis_translator_new`, `louis_translator_free`,
+   `louis_translator_emphasis_classes`, `louis_translate_with_emphasis`, `louis_result_output`,
+   `louis_result_emphasis`, `louis_result_free`, `louis_last_error` and `louis_version` (in
+   `LouisRsEngine.cs`); a change to any of them, to `LouisEmphasisSpan`, or to the modes and status
+   codes, means updating it.
 2. If `Cargo.lock` now holds two louis-rs versions (`cargo tree -d` in `native/louis-capi`), louis-rs
    released a version louis-capi does not accept yet: do not merge, tell the user, and wait for a
    louis-capi release.
@@ -286,18 +294,20 @@ exactly and lists louis-rs only so Dependabot reports louis-rs releases.
    **Features**, **Limitations and Particularities** and **The louis-rs engine** sections and in this
    file (Project Structure and Translation Tables), and the parity figures, which the "Native"
    workflow writes to its run summary.
-5. If the release adds something SharpLouis turns down on louis-rs (emphasis, once
-   liblouis/louis-capi#2 lands; `lou_charToDots`/`lou_dotsToChar`), implement it in
-   `LouisRsEngine.cs`, drop the `NotSupportedException` and its README bullet, and test it against
-   LibLouis like the existing `LouisRsEngineTests`.
+5. If the release adds something SharpLouis turns down on louis-rs (`lou_charToDots`/`lou_dotsToChar`,
+   or per-character `no_contract`), implement it in `LouisRsEngine.cs`, drop the
+   `NotSupportedException` and its README bullet, and test it against LibLouis like the existing
+   `LouisRsEngineTests`.
 6. Add a changelog section and push to the pull request's branch; the "Native" check turns green once
    the committed DLL matches `Cargo.lock`.
 
 ### Engine parity check
 
 `dotnet run --project tools/SharpLouis.EngineParity -c Release` runs every table in `tables.json`
-through both engines with the same sample text and prints how many agree, forward and backward, and
-which tables louis-rs cannot load; every difference goes to `parity-diffs.txt` (`--diffs <file>`).
+through both engines with the same sample text and prints how many agree, forward and backward, plain
+and with emphasis, and which tables louis-rs cannot load; every difference goes to `parity-diffs.txt`
+(`--diffs <file>`). The emphasis backward figure is low mostly because LibLouis ends a back-translated
+span one character late, on the following space, where louis-rs gives the span exactly.
 Run it from the scratchpad so the diff file lands there. "Identical" is agreement, not correctness:
 louis-rs is sometimes the engine that is right.
 
@@ -305,7 +315,6 @@ louis-rs is sometimes the engine that is right.
 
 - liblouis/louis-capi#1 (Windows DLLs in releases): if it ships, the DLL could be downloaded instead
   of built, but keep the static C runtime requirement in mind.
-- liblouis/louis-capi#2 (emphasis) and #3 (what positions count): see step 5 above.
 - liblouis/liblouis#2246 (table paths outside the ANSI code page): once released, the 8.3 short-path
   workaround in `BrailleTranslator.ResolveTableSearchPath` can go.
 - liblouis/liblouis PRs #2190, #2196 and #2197: once released, `ht-g1.utb`, `it-it-comp6.utb` and
@@ -317,7 +326,8 @@ louis-rs is sometimes the engine that is right.
 ## Current Limitations
 
 - Windows x64 only (`liblouis.dll` and `louis_capi.dll`)
-- The louis-rs engine is experimental: no emphasis or single-character conversion through louis-capi yet
+- The louis-rs engine is experimental: no single-character conversion through louis-capi yet, and no
+  `NoTranslate`/`NoContract` typeforms
 - Fixed translation mode: `NoUndefined | UnicodeBraille | DotsInputOutput`
 - UTF-32 LibLouis build
 - Platform is restricted to x64 in project file

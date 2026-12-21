@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   application published with `PublishAot` can use the whole API with no trim or AOT warnings from
   SharpLouis.
 
+### Changed
+
+- Upgraded the experimental louis-rs engine to louis-rs **0.4.2**, through louis-capi **0.1.1** (from
+  louis-rs 0.4.1 and louis-capi 0.1.0). Compared with LibLouis over every bundled table, louis-rs now
+  gives the same braille for 251 of the 253 tables it loads (up from 248) and the same text back for
+  167 of 198 (up from 153). See the
+  [louis-rs 0.4.2 changelog](https://github.com/liblouis/louis-rs/blob/main/CHANGELOG.md) and the
+  [louis-capi 0.1.1 release notes](https://github.com/liblouis/louis-capi/releases/tag/v0.1.1).
+
 ### Fixed 🐛
 
 - `TableCollection.PopulateFromJson` threw `InvalidOperationException` in a Native AOT application,

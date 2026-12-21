@@ -99,7 +99,7 @@ internal sealed class LouisRsEngine {
         return new LouisRsEngine(names, tablesFolder, displayName, forward);
     }
 
-    /// <summary>The version of louis-rs, such as <c>0.4.1</c>.</summary>
+    /// <summary>The version of louis-rs, such as <c>0.4.2</c>.</summary>
     internal static string GetVersion() => Marshal.PtrToStringUTF8(louis_version()) ?? string.Empty;
 
     /// <summary>Drops every cached translator. Engines that hold one keep it until they are collected.</summary>

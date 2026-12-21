@@ -68,7 +68,7 @@ dotnet format --verify-no-changes
     - `liblouis.dll` - Windows x64 native library
     - `louis_capi.dll` - louis-capi (the C API of louis-rs), Windows x64, built from `native/louis-capi`
       with a static C runtime so it needs no Visual C++ runtime. Committed from the "Native" workflow's
-      artifact. Currently louis-capi 0.1.0 / louis-rs 0.4.1
+      artifact. Currently louis-capi 0.1.1 / louis-rs 0.4.2
     - `tables.json` - Metadata for all translation tables
     - `tables/` - 400+ Braille translation table files (currently 486, from LibLouis 3.40.0)
 - `tests/SharpLouis.Tests/` - xUnit test project (`net10.0-windows`)
@@ -207,7 +207,7 @@ is a record of what shipped, not a chance to stop it.
   Structure), the README's **Features**, **Limitations and Particularities** and **The louis-rs engine**
   sections, and the `GetVersion_ReportsTheBundledLouisRs` test. The louis-rs section also quotes parity
   figures (identical tables forward and backward) that must be remeasured on any upgrade of either engine.
-  Currently louis-rs 0.4.1 / louis-capi 0.1.0
+  Currently louis-rs 0.4.2 / louis-capi 0.1.1
 
 ## Upgrading the native engines
 

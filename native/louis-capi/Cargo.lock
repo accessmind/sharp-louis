@@ -77,18 +77,18 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "louis-capi"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dbe9984bb11a48bd8064bfb773b718d4b8453b7a1e75fdf090f79cd3480b8c47"
+checksum = "f16515427865bd8ea7bd989ccaeb9e9ef47219e38baa26553225bebab7d1a8e6"
 dependencies = [
  "louis-rs",
 ]
 
 [[package]]
 name = "louis-rs"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "13f9b39fa99d9a606c24d48e89e373d9da6eddcae8ab2836ccfa10d8804de2bd"
+checksum = "d2fc9a52dc3624d050e5c7bc6f8538136f38814c9eb60ac25e449ac600f9055e"
 dependencies = [
  "enumset",
  "log",

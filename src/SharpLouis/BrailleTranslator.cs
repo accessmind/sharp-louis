@@ -232,7 +232,7 @@ public sealed class BrailleTranslator {
         }
     }
 
-    /// <summary>Gets the version of the given engine: LibLouis, or louis-rs (for example <c>0.4.1</c>).</summary>
+    /// <summary>Gets the version of the given engine: LibLouis, or louis-rs (for example <c>0.4.2</c>).</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="engine"/> is not a defined engine.</exception>
     /// <exception cref="DllNotFoundException">The engine's native library cannot be loaded.</exception>
     public static string GetVersion(BrailleEngine engine) {

@@ -19,7 +19,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The C API. Pinned exactly: the DLL SharpLouis ships is built from this version.
-louis-capi = "=0.1.0"
+louis-capi = "=0.1.1"
 # Not used directly. Listed so that Dependabot reports louis-rs releases: a 0.4.x release updates the
 # louis-rs that louis-capi uses. A release louis-capi does not accept yet (0.5) leaves two louis-rs
 # versions in Cargo.lock, which means waiting for a louis-capi release.

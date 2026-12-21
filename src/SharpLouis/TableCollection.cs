@@ -47,7 +47,7 @@ public sealed class TableCollection: ICollection<TranslationTable> {
 
     public TableCollection PopulateFromJson() {
         using var file = File.OpenRead(TablesJson);
-        this.tables = JsonSerializer.Deserialize<List<TranslationTable>>(file)!;
+        this.tables = JsonSerializer.Deserialize(file, TablesJsonContext.Default.ListTranslationTable)!;
         return this;
     }
 

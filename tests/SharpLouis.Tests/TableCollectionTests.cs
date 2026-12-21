@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Text.Json;
 using AccessMind.SharpLouis;
 using AwesomeAssertions;
 using Xunit;
@@ -31,6 +32,14 @@ public class TableCollectionTests {
     [Fact]
     public void PopulateFromJson_LoadsManyTables() {
         Populated().Count.Should().BeGreaterThan(200);
+    }
+
+    [Fact]
+    public void TablesJson_EntryWithoutLists_ReadsThemAsEmpty() {
+        const string json = """[{ "FileName": "x.ctb", "DisplayName": "x" }]""";
+        var table = JsonSerializer.Deserialize(json, TablesJsonContext.Default.ListTranslationTable)!.Single();
+        table.Languages.Should().BeEmpty();
+        table.TableTypes.Should().BeEmpty();
     }
 
     [Fact]

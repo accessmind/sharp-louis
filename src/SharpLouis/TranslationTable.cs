@@ -55,7 +55,9 @@ public sealed record TranslationTable {
     /// <c>akk-Latn</c> and <c>*-fonipa</c> occur). Use <see cref="MatchesLanguage"/> rather than
     /// comparing strings. Never empty for a table loaded from <c>tables.json</c>.
     /// </summary>
-    public IReadOnlyList<string> Languages { get; init; } = [];
+    // The JSON source generator sets every init property, passing null for one the JSON omits, so the
+    // initializer alone would not keep the list non-null.
+    public IReadOnlyList<string> Languages { get; init => field = value ?? []; } = [];
 
     /// <summary>
     /// The region the table is used in, as an extended language range — for example <c>en-US</c>,
@@ -69,7 +71,8 @@ public sealed record TranslationTable {
     /// a single entry, but a table may be both (the Swedish 8-dot tables are computer <em>and</em>
     /// literary), and it may be empty when the table declares no type.
     /// </summary>
-    public IReadOnlyList<string> TableTypes { get; init; } = [];
+    // Null-coalesced for the same reason as Languages.
+    public IReadOnlyList<string> TableTypes { get; init => field = value ?? []; } = [];
 
     /// <summary>
     /// Level of contraction; the values are defined in <see cref="BrailleContraction"/>.

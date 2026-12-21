@@ -6,6 +6,9 @@
         <TargetFramework>net10.0</TargetFramework>
         <ContentTargetFolders>content</ContentTargetFolders>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <!-- Marks the assembly trimmable and turns on the trim, single-file and AOT analyzers, so code
+             that would break a Native AOT consumer is a build warning here (an error on CI). -->
+        <IsAotCompatible>true</IsAotCompatible>
         <Platforms>x64</Platforms>
         <Platform>x64</Platform>
         <LangVersion>latest</LangVersion>

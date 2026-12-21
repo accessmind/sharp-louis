@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added ✨
+
+- Native AOT and trimming support. The assembly is now marked AOT-compatible and trimmable, and an
+  application published with `PublishAot` can use the whole API with no trim or AOT warnings from
+  SharpLouis.
+
+### Fixed 🐛
+
+- `TableCollection.PopulateFromJson` threw `InvalidOperationException` in a Native AOT application,
+  because it read `tables.json` through reflection-based serialization. It now uses `System.Text.Json`
+  source generation. Translation itself already worked there.
+
 ## [3.2.0] — 2026-12-03
 
 Adds louis-rs, the Rust reimplementation that is to replace LibLouis from late 2027, as a second,

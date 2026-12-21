@@ -16,6 +16,7 @@
 * **Correct language matching.** LibLouis declares table languages and regions as [RFC 4647 extended language ranges](https://datatracker.ietf.org/doc/html/rfc4647#section-3.3.2) (`*-IL`, `akk-Latn`, `*-fonipa`), and SharpLouis matches them the way LibLouis itself does rather than by string comparison.
 * **Cheap and thread-safe.** Compiled tables live in process-wide caches, not in the translator: create one per table, share it across threads, keep it for the lifetime of the app, and never think about disposal.
 * **Fails early and clearly.** Tables are compiled at `Create` time, so a missing native library or a broken table throws a descriptive exception up front — with `TryCreate` for when you would rather probe than catch.
+* **Native AOT ready.** Publish with `PublishAot` and everything works, on both engines, with no trim or AOT warnings. The native DLLs and the `LibLouis` tables folder are published next to your executable, so ship them along with it.
 * **Packaged properly.** A plain `net10.0` target, a RID-scoped native asset, XML docs for IntelliSense, and SourceLink-enabled `snupkg` symbols so you can step straight into the library source from GitHub.
 
 ## Installation

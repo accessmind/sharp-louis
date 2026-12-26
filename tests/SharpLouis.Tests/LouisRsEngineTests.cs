@@ -21,7 +21,7 @@ public class LouisRsEngineTests {
         // Bump alongside louis_capi.dll and the version stated in README.md.
         var version = BrailleTranslator.GetVersion(BrailleEngine.LouisRs);
         Version.TryParse(version, out _).Should().BeTrue("louis-rs reports a dotted version, got '{0}'", version);
-        version.Should().Be("0.4.2");
+        version.Should().Be("0.4.3");
     }
 
     [Fact]

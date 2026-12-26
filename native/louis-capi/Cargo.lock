@@ -86,12 +86,13 @@ dependencies = [
 
 [[package]]
 name = "louis-rs"
-version = "0.4.2"
+version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2fc9a52dc3624d050e5c7bc6f8538136f38814c9eb60ac25e449ac600f9055e"
+checksum = "a46ab00bcf18a832f97ac0d4232844a5e70911e7bcee20ef1bec87bfd6273b71"
 dependencies = [
  "enumset",
  "log",
+ "rustc-hash",
  "search_path",
  "smallvec",
  "thiserror",
@@ -122,6 +123,12 @@ checksum = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
 dependencies = [
  "proc-macro2",
 ]
+
+[[package]]
+name = "rustc-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "search_path"
